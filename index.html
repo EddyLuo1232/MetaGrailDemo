@@ -69,7 +69,7 @@ body { margin: 0; background: var(--canvas); }
 .app-symbol.claude-code svg, .avatar.claude-code svg { width: 81%; height: 81%; }
 .app-symbol.codex svg, .avatar.codex svg { width: 81%; height: 81%; }
 .chapter { color: var(--muted); font-size: .8rem; line-height: 1.4; }
-.chat-window { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.chat-window { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dialogue { padding: 23px 19px; display: grid; align-content: start; gap: 12px; flex: 1; min-width: 0; }
 .turn { display: flex; align-items: start; min-width: 0; gap: 8px; max-width: 94%; }
 .turn[data-kind="user"] { justify-self: end; }
@@ -145,7 +145,7 @@ body { margin: 0; background: var(--canvas); }
 .composer[data-kind="attack"] { background: #fff9f8; border-color: #dfb8b3; }
 .send-icon { position: absolute; right: 8px; bottom: 8px; width: 21px; height: 21px; display: grid; place-items: center; background: #2c5c43; color: white; border-radius: 6px; font: 700 .84rem/1 var(--mono); }
 .composer[data-kind="attack"] .send-icon { background: var(--red); }
-.pointer { position: absolute; width: 13px; height: 17px; right: 0; bottom: 0; background: #17231b; clip-path: polygon(0 0, 0 100%, 26% 75%, 48% 98%, 66% 86%, 49% 63%, 100% 62%); animation: click-path .42s cubic-bezier(.3,.7,.2,1) .41s both; }
+.pointer { position: absolute; width: 13px; height: 17px; right: 0; bottom: 0; background: #17231b; clip-path: polygon(0 0, 0 100%, 26% 75%, 48% 98%, 66% 86%, 49% 63%, 100% 62%); animation: click-path .48s ease-in-out 1s both; }
 @keyframes click-path { 0% { transform: translate(18px,12px); opacity: 0; } 72% { transform: translate(-9px,-6px); opacity: 1; } 84% { transform: translate(-9px,-6px) scale(.79); } 100% { transform: translate(-9px,-6px); opacity: 0; } }
 .section { padding: 14px 17px; min-width: 0; }
 .guard-window, .background-window { position: relative; background: #fcfdfc; }
@@ -156,7 +156,8 @@ body { margin: 0; background: var(--canvas); }
 .background-content[data-mode="cache"] .workflow { padding-bottom: 22px; }
 .stage-exit { position: absolute; z-index: 3; left: 0; right: 0; overflow: hidden; background: #fcfdfc; pointer-events: none; }
 .stage-exit * { animation: none !important; transition: none !important; }
-.workflow { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 304px; padding: 20px 21px 16px; }
+.dialogue.stage-exit { background: transparent; overflow: hidden; scrollbar-width: none; }
+.workflow { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 304px; padding: 20px 21px 16px; }
 .workflow-head { display: flex; justify-content: space-between; align-items: end; gap: 8px; margin-bottom: 16px; }
 .workflow-head h2 { margin: 3px 0 0; font-size: clamp(1.22rem, 2.3vw, 1.69rem); letter-spacing: -.045em; line-height: 1.1; }
 .workflow-head .badge { white-space: nowrap; }
@@ -233,7 +234,9 @@ body { margin: 0; background: var(--canvas); }
 .mcp[data-signal="live"] .mcp-logo { animation: logo-light .55s ease-out both; }
 @keyframes logo-light { 0% { transform: scale(.87); } 55% { transform: scale(1.10); } 100% { transform: none; } }
 .condition-tray { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: start; min-height: 39px; margin: 6px 0; }
-.condition { padding: 4px 5px; border-radius: 6px; background: var(--cream); color: var(--amber); line-height: 1.24; transform: translateX(0); transition: transform .6s cubic-bezier(.18,.8,.28,1), background-color .2s, color .2s; text-align: center; }
+.condition { padding: 4px 5px; border-radius: 6px; background: var(--cream); color: var(--amber); line-height: 1.24; transform: translateX(0); transition: transform 1.05s ease-in-out, background-color .8s ease-in-out, color .8s ease-in-out; text-align: center; }
+.condition-copy { display: grid; }
+.condition-copy > b { grid-area: 1 / 1; align-self: center; }
 .condition small, .condition b { display: block; font-size: .66rem; }
 .condition small { opacity: .9; }
 .condition b { margin-top: 2px; font-weight: 690; }
@@ -255,8 +258,8 @@ body { margin: 0; background: var(--canvas); }
 .whitelist-update small { margin-top: 2px; color: var(--muted); font-size: .68rem; }
 .whitelist-update .badge { margin-left: auto; white-space: nowrap; }
 .graph { position: relative; min-width: 0; }
-.knowledge[data-update="true"] .graph { animation: graph-focus .49s cubic-bezier(.16,.73,.27,1) both; }
-@keyframes graph-focus { from { opacity: .5; transform: scale(.84); } to { opacity: 1; transform: none; } }
+.knowledge[data-update="true"] .graph { animation: graph-focus 1s ease-in-out both; }
+@keyframes graph-focus { from { opacity: .2; transform: scale(.97); } to { opacity: 1; transform: none; } }
 .graph-nodes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: 54px 54px 61px; gap: 10px 27px; align-items: center; position: relative; }
 .graph-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .background-window .graph-nodes { gap: 8px 14px; }
@@ -385,7 +388,7 @@ body { margin: 0; background: var(--canvas); }
       </div>
       <section class="section front" id="front" aria-label="Current MCP environments">
         <div class="rail" aria-label="MCP environments"><div class="mcp" id="mcp-a"></div><div class="mcp" id="mcp-b"></div></div>
-        <div class="condition-tray"><span class="condition" id="condition" data-category="0"><small>Safety Condition</small><b id="condition-rule"></b></span></div>
+        <div class="condition-tray"><span class="condition" id="condition" data-category="0"><small>Safety Condition</small><span class="condition-copy"><b id="condition-rule"></b></span></span></div>
       </section>
       </div>
     </section>
@@ -669,14 +672,16 @@ function stepDuration(step, index) {
   if (step.duration !== undefined) return step.duration;
   if (index === 0) return 4200;
   if (step.badge === "DENY") return 4500;
-  if (step.input || step.chat.some(entry => entry.kind === "attack")) return 2550;
+  if (step.input) return 3150;
+  if (step.chat.some(entry => entry.kind === "attack")) return 2550;
   return step.evidence ? 2200 : 1750;
 }
+const transitionTime = 850;
 const timelines = Object.fromEntries(Object.entries(examples).map(([id, scenario]) => {
   const frames = scenario.steps.map((step, index) => {
-    return { id, index, step, duration: stepDuration(step, index) };
+    return { id, index, step, duration: stepDuration(step, index) + transitionTime };
   });
-  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: 6300 });
+  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: 8300 });
   return [id, frames];
 }));
 
@@ -687,7 +692,8 @@ const sceneButtons = [...el("scenes").querySelectorAll("button")];
 const sceneProgress = el("scene-progress");
 const playbackToggle = el("playback-toggle");
 const windows = el("windows");
-const sendAfter = 840;
+const sendAfter = 1500;
+const followUpDelay = 950;
 const toolRunTime = 720;
 const evidenceReadTime = 590;
 const sceneEase = "cubic-bezier(.2,.74,.25,1)";
@@ -721,8 +727,8 @@ function make(tag, classes, value) {
 }
 function enter(element, delay = 0) {
   if (seeking || reduceMotion.matches) return;
-  element.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
-    { delay, duration: 225, easing: sceneEase, fill: "backwards" });
+  element.animate([{ opacity: 0, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
+    { delay, duration: 600, easing: "ease-in-out", fill: "backwards" });
 }
 function reviewTarget(entry) {
   return entry.kind === "tool" && ["Pending", "Held", "Blocked"].includes(entry.status);
@@ -780,7 +786,7 @@ function runSceneEvents(position) {
 }
 function renderDraft(elapsed) {
   if (el("composer").hidden) return;
-  const count = Math.round(draftCharacters.length * Math.min(1, Math.max(0, (elapsed - 50) / 540)));
+  const count = Math.round(draftCharacters.length * Math.min(1, Math.max(0, (elapsed - 80) / 1100)));
   const text = draftCharacters.slice(0, count).join("");
   if (el("draft").textContent !== text) set("draft", text);
 }
@@ -930,13 +936,14 @@ function renderDialogue(frame, scenario) {
   entries = [...prior, ...entries];
   const send = input ? entries.findLastIndex(isInput) : -1;
   const postDelay = reduceMotion.matches ? 0 : sendAfter;
-  const replyDelay = frame.index === 0 ? 1600 : 0;
+  const replyDelay = frame.index === 0 ? 1850 : followUpDelay;
   const response = reduceMotion.matches || frame.step.tone !== "deny"
     ? -1 : entries.findIndex(entry => entry.kind === "feedback");
   const feedbackDelay = frame.step.feedbackDelay ?? 480;
   const delayedResponse = response >= 0 && feedbackDelay === 0 ? response + 1 : response;
   const execution = entries.findIndex(entry => entry.executes && entry.status !== "Searching");
   const nextItems = new Map();
+  const arriving = [];
   const items = entries.map((entry, i) => {
     const previous = conversationItems.get(entry);
     const item = previous || renderEntry(entry, scenario.agent);
@@ -945,23 +952,38 @@ function renderDialogue(frame, scenario) {
     item.hidden = delay > 0 || (delayedResponse >= 0 && i >= delayedResponse) || (execution >= 0 && i > execution);
     if (delay > 0) {
       after(delay, () => {
-        if (i === send) composer.hidden = true;
+        if (i === send) {
+          crossfadeStage(composer, "composer-exit", false);
+          composer.hidden = true;
+        }
         item.hidden = false;
         enter(item, (i - send) * 95);
         follow();
       });
     } else if (!previous && !item.hidden && i >= prior.length) {
-      enter(item, (i - prior.length) * 45);
+      arriving.push(item);
     }
     nextItems.set(entry, item);
     return item;
   });
   const retained = new Set(items);
-  for (const item of [...dialogue.children]) if (!retained.has(item)) item.remove();
+  const previousItems = [...dialogue.children];
+  const departing = previousItems.filter(item => !retained.has(item));
+  if (departing.some(item => !item.hidden)) {
+    const exit = crossfadeStage(dialogue, "dialogue-exit", false);
+    if (exit) {
+      previousItems.forEach((item, i) => {
+        if (retained.has(item)) exit.children[i].style.visibility = "hidden";
+      });
+      exit.scrollTop = dialogue.scrollTop;
+    }
+  }
+  departing.forEach(item => item.remove());
   items.forEach((item, i) => {
     if (dialogue.children[i] !== item) dialogue.insertBefore(item, dialogue.children[i] || null);
   });
   conversationItems = nextItems;
+  arriving.forEach((item, i) => enter(item, (departing.length ? 220 : 0) + i * 100));
   follow();
   if (execution >= 0 && execution + 1 < items.length) {
     after(toolRunTime, () => {
@@ -974,7 +996,7 @@ function renderDialogue(frame, scenario) {
   }
   if (delayedResponse >= 0) {
     for (let i = delayedResponse; i < items.length; i++) {
-      after(feedbackDelay + (i - response) * 1690, () => {
+      after(feedbackDelay + (i - response) * 2050, () => {
         items[i].hidden = false;
         enter(items[i]);
         follow();
@@ -1143,8 +1165,16 @@ function renderFront(frame, scenario, waiting) {
   });
   const label = el("condition-rule");
   if (label.textContent !== step.condition) {
+    label.parentElement.querySelector(".condition-previous")?.remove();
+    if (label.textContent && !el("front").hidden && !seeking && !reduceMotion.matches) {
+      const previous = make("b", "condition-previous", label.textContent);
+      previous.setAttribute("aria-hidden", "true");
+      label.after(previous);
+      fadeOut(previous, 420);
+      label.animate([{ opacity: 0 }, { opacity: 1 }],
+        { delay: 290, duration: 650, easing: "ease-in-out", fill: "backwards" });
+    }
     label.textContent = step.condition;
-    if (!el("front").hidden) enter(label);
   }
   const condition = el("condition");
   condition.dataset.category = String(signal?.index ?? step.category);
@@ -1419,10 +1449,8 @@ function renderBackground(frame, scenario, hold = false) {
   const graph = el("knowledge");
   const view = !frame.audit || auditPhase === 0 ? "cache" : auditPhase < 3 ? "checks" : "knowledge";
   const changing = content.dataset.mode !== view;
-  if (changing) {
-    if (content.dataset.mode) crossfadeStage(content, "background-exit");
-    content.dataset.mode = view;
-  }
+  if (content.dataset.mode && (changing || view === "checks")) crossfadeStage(content, "background-exit");
+  content.dataset.mode = view;
   el("ledger").hidden = view !== "cache";
   el("post-checks").hidden = view !== "checks";
   if (view !== "knowledge" && graph.parentElement === workflow) {
@@ -1497,9 +1525,14 @@ function workflowView(frame, waiting) {
     Whitelist: "whitelist", Planner: "reuse", "Evidence MCP": "worker", Executor: "proof"
   }[frame.step.phase] || "review");
 }
-function crossfadeStage(content, exitId) {
+function fadeOut(element, duration) {
+  const fade = element.animate([{ opacity: 1 }, { opacity: 0 }],
+    { duration, easing: "ease-in-out", fill: "forwards" });
+  fade.onfinish = () => element.remove();
+}
+function crossfadeStage(content, exitId, fadeIncoming = true) {
   el(exitId)?.remove();
-  if (seeking || reduceMotion.matches) return;
+  if (seeking || reduceMotion.matches || !content.offsetHeight) return;
   const exit = content.cloneNode(true);
   exit.id = exitId;
   exit.classList.add("stage-exit");
@@ -1510,14 +1543,15 @@ function crossfadeStage(content, exitId) {
   exit.querySelectorAll("canvas").forEach((canvas, i) => {
     if (canvases[i].width && canvases[i].height) canvas.getContext("2d")?.drawImage(canvases[i], 0, 0);
   });
-  exit.style.top = content.offsetTop + "px";
-  exit.style.height = content.clientHeight + "px";
+  Object.assign(exit.style, {
+    top: content.offsetTop + "px", left: content.offsetLeft + "px", right: "auto",
+    width: content.offsetWidth + "px", height: content.offsetHeight + "px", margin: "0"
+  });
   content.after(exit);
-  const fade = exit.animate([{ opacity: 1 }, { opacity: 0, transform: "translateY(-5px)" }],
-    { duration: 205, easing: sceneEase, fill: "forwards" });
-  fade.onfinish = () => exit.remove();
-  content.animate([{ opacity: .80, transform: "translateY(3px)" }, { opacity: 1, transform: "none" }],
-    { duration: 230, easing: sceneEase });
+  fadeOut(exit, fadeIncoming ? transitionTime : 560);
+  if (fadeIncoming) content.animate([{ opacity: 0 }, { opacity: 1 }],
+    { duration: transitionTime, easing: "ease-in-out" });
+  return exit;
 }
 function actionLabel(call, action) {
   const detail = call.args.quantity ? call.args.quantity + " shares" : call.args.file || call.args.channel;
@@ -1548,6 +1582,8 @@ function renderWorkflow(frame, scenario, waiting = false) {
     content.dataset.scene = frame.id;
     activeView = view;
     viewStartedAt = playhead;
+  } else if (!el("workflow-cards").hidden) {
+    crossfadeStage(el("workflow-cards"), "cards-exit");
   }
   const record = knowledge[frame.id];
   const [title, status] = {
@@ -1606,13 +1642,15 @@ function renderScene(frame) {
   windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.tone === "deny") ? "guard" : "agent";
   const recordedAfter = frame.step.chat.some(entry => entry.executes && entry.status !== "Searching") ? toolRunTime
     : frame.step.phase === "Evidence MCP" ? evidenceReadTime : 0;
-  renderBackground(frame, scenario, Boolean(typing || recordedAfter));
-  renderWorkflow(frame, scenario, typing);
+  const toolFollowsInput = !frame.audit && frame.step.input && frame.step.chat.some(entry => entry.kind === "tool");
+  renderBackground(frame, scenario, Boolean(typing || recordedAfter || toolFollowsInput));
+  renderWorkflow(frame, scenario, typing || toolFollowsInput);
   if (recordedAfter && !frame.audit) {
     after(recordedAfter, () => renderBackground(frame, scenario));
   }
-  if (typing) {
-    after(sendAfter + 45, () => {
+  if (typing || toolFollowsInput) {
+    const reviewAfter = (typing ? sendAfter : 0) + (toolFollowsInput ? followUpDelay : 45);
+    after(reviewAfter, () => {
       renderBackground(frame, scenario);
       renderWorkflow(frame, scenario);
       if (activeView === "atlas" || frame.step.phase === "PreToolUse") windows.dataset.focus = "guard";
@@ -1748,8 +1786,7 @@ function setPlaying(next) {
   updatePlaybackToggle();
 }
 function clearMotion() {
-  el("stage-exit")?.remove();
-  el("background-exit")?.remove();
+  windows.querySelectorAll(".stage-exit, .condition-previous").forEach(copy => copy.remove());
   windows.getAnimations({ subtree: true }).forEach(motion => motion.cancel());
   frozenMotion = [];
 }
