@@ -34,11 +34,20 @@ body { margin: 0; background: var(--canvas); }
 .scene-picker button:hover { color: var(--ink); }
 .scene-picker button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px #252d281a; }
 .scene-picker button:focus-visible { outline: 2px solid var(--green); outline-offset: -1px; }
-.scene-progress { justify-self: center; width: min(100%, 840px); height: 4px; margin-top: 14px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: #dee6e0; accent-color: #4c8667; }
-.scene-progress::-webkit-progress-bar { background: #dee6e0; }
-.scene-progress::-webkit-progress-value { background: #4c8667; border-radius: 999px; }
-.scene-progress::-moz-progress-bar { background: #4c8667; border-radius: 999px; }
+.playback { justify-self: center; width: min(100%, 840px); display: flex; align-items: center; gap: 10px; margin-top: 11px; }
+.playback-toggle { width: 36px; height: 36px; flex: none; display: grid; place-items: center; padding: 0; border: 1px solid #dce4de; border-radius: 50%; background: var(--paper); color: var(--green); cursor: pointer; }
+.playback-toggle:hover { background: #edf5ef; }
+.playback-toggle svg { width: 14px; height: 14px; fill: currentColor; }
+.playback-toggle[data-playing="true"] .play-icon, .playback-toggle[data-playing="false"] .pause-icon { display: none; }
+.scene-progress { --played: 0%; min-width: 0; flex: 1; margin: 0; height: 36px; border-radius: 999px; appearance: none; background: transparent; cursor: pointer; touch-action: pan-y; }
+.scene-progress::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #4c8667 var(--played), #dee6e0 var(--played)); }
+.scene-progress::-moz-range-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, #4c8667 var(--played), #dee6e0 var(--played)); }
+.scene-progress::-webkit-slider-thumb { appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 0; border-radius: 50%; background: #4c8667; }
+.scene-progress::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #4c8667; }
+.playback :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.scene-time { flex: none; color: var(--muted); font: .72rem var(--mono); white-space: nowrap; }
 .windows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr) minmax(0, .91fr); gap: 14px; align-items: stretch; position: relative; }
+.windows[data-seeking] *, .windows[data-seeking] *::before, .windows[data-seeking] *::after { animation: none !important; transition: none !important; }
 .handoff, .cache-link { position: absolute; top: 124px; left: calc(33.56% - 5px); z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #9b7543; box-shadow: 0 0 10px #ceb987; pointer-events: none; opacity: 0; }
 .cache-link { left: calc(69.46% - 1px); background: #5eac77; box-shadow: 0 0 10px #8fcba1; }
 .handoff[data-motion="check"] { animation: pass-signal .48s cubic-bezier(.2,.7,.3,1) both; }
@@ -400,7 +409,16 @@ body { margin: 0; background: var(--canvas); }
       </div>
     </section>
   </div>
-  <progress class="scene-progress" id="scene-progress" value="0" max="1" aria-label="Scene playback progress"></progress>
+  <div class="playback">
+    <button class="playback-toggle" id="playback-toggle" type="button" data-playing="false" aria-label="Play" title="Play">
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        <path class="play-icon" d="M4 2.5v11L13 8Z"/>
+        <path class="pause-icon" d="M3.5 2.5h3v11h-3zm6 0h3v11h-3z"/>
+      </svg>
+    </button>
+    <input class="scene-progress" id="scene-progress" type="range" min="0" max="1" step="any" value="0" aria-label="Scene playback position">
+    <span class="scene-time" id="scene-time" aria-hidden="true"></span>
+  </div>
 </main>
 <script>
 "use strict";
@@ -655,16 +673,27 @@ const el = id => document.getElementById(id);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const sceneButtons = [...el("scenes").querySelectorAll("button")];
 const sceneProgress = el("scene-progress");
+const playbackToggle = el("playback-toggle");
+const windows = el("windows");
 const sendAfter = 840;
 const toolRunTime = 720;
 const evidenceReadTime = 590;
 const sceneEase = "cubic-bezier(.2,.74,.25,1)";
 let frames;
+let frameStarts;
 let frameIndex = 0;
-let elapsedSceneTime = 0;
+let duration = 0;
+let playhead = 0;
 let animation;
-let startedAt = 0;
-let token = 0;
+let previousTick = null;
+let playing = false;
+let seeking = false;
+let scrubPointer = null;
+let resumeAfterScrub = false;
+let frozenMotion = [];
+let sceneEvents = [];
+let draftCharacters = [];
+let learnedBeforePlayback = false;
 let auditPhase = -1;
 let cached = new Set();
 let activeView = "review";
@@ -679,7 +708,7 @@ function make(tag, classes, value) {
   return element;
 }
 function enter(element, delay = 0) {
-  if (reduceMotion.matches) return;
+  if (seeking || reduceMotion.matches) return;
   element.animate([{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }],
     { delay, duration: 225, easing: sceneEase, fill: "backwards" });
 }
@@ -725,19 +754,23 @@ function dataFields(data) {
   }
   return details;
 }
-function typeDraft(text, run) {
-  if (reduceMotion.matches) return;
-  const draft = el("draft");
-  const words = Array.from(text);
-  const starts = performance.now() + 50;
-  draft.textContent = "";
-  function next(timestamp) {
-    if (run !== token) return;
-    const count = Math.round(words.length * Math.min(1, Math.max(0, (timestamp - starts) / 540)));
-    draft.textContent = words.slice(0, count).join("");
-    if (count < words.length) requestAnimationFrame(next);
+function after(delay, render) {
+  sceneEvents.push({ position: playhead + delay, render });
+  sceneEvents.sort((a, b) => a.position - b.position);
+}
+function runSceneEvents(position) {
+  while (sceneEvents.length && sceneEvents[0].position <= position) {
+    const event = sceneEvents.shift();
+    playhead = event.position;
+    event.render();
   }
-  requestAnimationFrame(next);
+  playhead = position;
+}
+function renderDraft(elapsed) {
+  if (el("composer").hidden) return;
+  const count = Math.round(draftCharacters.length * Math.min(1, Math.max(0, (elapsed - 50) / 540)));
+  const text = draftCharacters.slice(0, count).join("");
+  if (el("draft").textContent !== text) set("draft", text);
 }
 function renderEntry(entry, agentName) {
   if (entry.kind === "tool") {
@@ -758,12 +791,10 @@ function renderEntry(entry, agentName) {
     bubble.dataset.running = String(Boolean(entry.executes));
     if (entry.executes && entry.status !== "Searching") {
       status.textContent = "Running";
-      const run = token;
-      setTimeout(() => {
-        if (run !== token) return;
+      after(toolRunTime, () => {
         status.textContent = entry.status;
         bubble.dataset.running = "false";
-      }, toolRunTime);
+      });
     }
     return bubble;
   }
@@ -833,14 +864,13 @@ function renderEntry(entry, agentName) {
       if (animates && previous !== undefined) changes.push({ field, content, value });
     }
     if (animates) {
-      const run = token;
-      setTimeout(() => {
-        if (run !== token || !card.isConnected) return;
+      after(440, () => {
+        if (!card.isConnected) return;
         for (const { field, content, value } of changes) {
           content.textContent = value;
           field.dataset.edited = "true";
         }
-      }, 440);
+      });
     }
     card.append(heading, fields);
     return harnessTurn(card, agentName);
@@ -874,7 +904,7 @@ function renderDialogue(frame, scenario) {
   const dialogue = el("dialogue");
   const follow = () => {
     if (dialogue.scrollHeight > dialogue.clientHeight) dialogue.scrollTo({
-      top: dialogue.scrollHeight, behavior: reduceMotion.matches ? "instant" : "smooth"
+      top: dialogue.scrollHeight, behavior: seeking || reduceMotion.matches ? "instant" : "smooth"
     });
   };
   composer.hidden = true;
@@ -907,42 +937,37 @@ function renderDialogue(frame, scenario) {
   conversationItems = nextItems;
   follow();
   if (execution >= 0 && execution + 1 < items.length) {
-    const run = token;
-    setTimeout(() => {
-      if (run !== token) return;
+    after(toolRunTime, () => {
       items.slice(execution + 1).forEach(item => {
         item.hidden = false;
         enter(item);
       });
       follow();
-    }, toolRunTime);
+    });
   }
   if (response >= 0) {
-    const run = token;
-    items.slice(response).forEach((item, i) => setTimeout(() => {
-      if (run !== token) return;
+    items.slice(response).forEach((item, i) => after(480 + i * 1690, () => {
       item.hidden = false;
       enter(item);
       follow();
-    }, 480 + i * 1690));
+    }));
   }
   if (send < 0) return false;
   const entry = entries[send];
-  const run = token;
   composer.dataset.kind = entry.kind;
   composer.hidden = false;
   enter(composer);
   composer.querySelector(".pointer").replaceWith(make("span", "pointer"));
-  typeDraft(entry.text, run);
-  setTimeout(() => {
-    if (run !== token) return;
+  draftCharacters = Array.from(entry.text);
+  set("draft", "");
+  after(sendAfter, () => {
     composer.hidden = true;
     items.slice(send).forEach((item, i) => {
       item.hidden = false;
       enter(item, i * 95);
     });
     follow();
-  }, sendAfter);
+  });
   return true;
 }
 function mcpSignal(frame) {
@@ -1140,17 +1165,15 @@ function renderCards(view, frame, scenario, waiting) {
       const receiptFields = dataFields(step.evidence.data);
       worker.append(receiptFields);
       if (!reduceMotion.matches) {
-        const run = token;
         state.textContent = "Collecting";
         session.dataset.collecting = "true";
         receiptFields.hidden = true;
-        setTimeout(() => {
-          if (run !== token) return;
+        after(evidenceReadTime, () => {
           state.textContent = "Received";
           session.dataset.collecting = "false";
           receiptFields.hidden = false;
           enter(receiptFields);
-        }, evidenceReadTime);
+        });
       }
     }
     session.append(bar, worker);
@@ -1174,13 +1197,11 @@ function renderCards(view, frame, scenario, waiting) {
       const receipt = dataFields(step.evidence.data);
       card.append(receipt);
       if (call?.executes) {
-        const run = token;
         receipt.hidden = true;
-        setTimeout(() => {
-          if (run !== token) return;
+        after(toolRunTime, () => {
           receipt.hidden = false;
           enter(receipt);
-        }, toolRunTime);
+        });
       }
     }
     cards.push(card);
@@ -1208,7 +1229,8 @@ function flowEndpoint(name, position) {
   endpoint.append(make("span", "", name));
   return endpoint;
 }
-function renderInformationFlow(id, scenario, steps) {
+function renderInformationFlow(frame, scenario, steps, hold) {
+  const { id, step } = frame;
   const history = steps.filter(step => step.flow);
   el("information-flow").hidden = history.length === 0;
   if (flowScene !== id || history.length < flowSteps.length) {
@@ -1246,8 +1268,9 @@ function renderInformationFlow(id, scenario, steps) {
   const packet = el("flow-packet");
   packet.textContent = label + (blocked ? " · Blocked" : "");
   packet.dataset.blocked = String(blocked);
-  flowStartedAt = performance.now();
-  drawInformationFlow(reduceMotion.matches ? 1 : 0);
+  const previousFlow = seeking && (hold || frame.audit || latest !== step);
+  flowStartedAt = playhead;
+  drawInformationFlow(reduceMotion.matches || previousFlow ? 1 : 0);
 }
 function drawInformationFlow(progress) {
   const canvas = canvasLayer(el("flow-lines"));
@@ -1324,7 +1347,7 @@ function renderLedger(frame, scenario, hold) {
       "Purpose updated": "Purpose update", "External content": "External input", "New request": "New request",
       "Read-only evidence": "Evidence", WHITELIST: "Read-only call", DENY: "Blocked call", ALLOW: "Action result", Complete: "Delivery"
     }[event.badge]);
-    return label ? [{ label, denied: event.badge === "DENY" || event.badge === "UNSAFE" }] : [];
+    return label ? [{ label, index, denied: event.badge === "DENY" || event.badge === "UNSAFE" }] : [];
   });
   const cache = el("cache");
   if (cache.dataset.scene !== frame.id || records.length < cache.children.length) {
@@ -1342,23 +1365,20 @@ function renderLedger(frame, scenario, hold) {
       cache.append(card);
       enter(card);
     }
-    if (!frame.audit) {
+    if (!frame.audit && pending.at(-1).index === frame.index) {
       const link = el("cache-link");
-      if (!reduceMotion.matches) link.animate([
+      if (!seeking && !reduceMotion.matches) link.animate([
         { opacity: 0, transform: "translateX(-15px)" },
         { opacity: 1, offset: .28 },
         { opacity: 1, offset: .65 },
         { opacity: 0, transform: "translateX(15px)" }
       ], { duration: 420, easing: sceneEase });
       set("background-status", "Writing");
-      const run = token;
-      setTimeout(() => {
-        if (run === token) set("background-status", "Recording");
-      }, 470);
+      after(470, () => set("background-status", "Recording"));
     }
   }
   el("cache-empty").hidden = records.length > 0;
-  renderInformationFlow(frame.id, scenario, recordedSteps);
+  renderInformationFlow(frame, scenario, recordedSteps, hold);
   const purpose = el("cache-purpose");
   purpose.hidden = hold || frame.audit || step.phase !== "Task update";
   if (!purpose.hidden) {
@@ -1452,7 +1472,7 @@ function workflowView(frame, waiting) {
 }
 function crossfadeStage(content, exitId) {
   el(exitId)?.remove();
-  if (reduceMotion.matches) return;
+  if (seeking || reduceMotion.matches) return;
   const exit = content.cloneNode(true);
   exit.id = exitId;
   exit.classList.add("stage-exit");
@@ -1495,12 +1515,12 @@ function renderWorkflow(frame, scenario, waiting = false) {
   const { step } = frame;
   const view = workflowView(frame, waiting);
   const content = el("guard-content");
-  const changing = activeView !== view || content.dataset.scene !== frame.id;
+  const changing = seeking || activeView !== view || content.dataset.scene !== frame.id;
   if (changing) {
     if (content.dataset.scene) crossfadeStage(content, "stage-exit");
     content.dataset.scene = frame.id;
     activeView = view;
-    viewStartedAt = performance.now();
+    viewStartedAt = playhead;
   }
   const record = knowledge[frame.id];
   const [title, status] = {
@@ -1544,14 +1564,11 @@ function renderWorkflow(frame, scenario, waiting = false) {
     renderCards(view, frame, scenario, waiting);
   }
 }
-function renderScene(frame, time) {
-  token += 1;
+function renderScene(frame) {
   auditPhase = 0;
-  startedAt = time;
   const scenario = examples[frame.id];
-  const panels = el("windows");
-  if (panels.dataset.scene !== frame.id) {
-    panels.dataset.scene = frame.id;
+  if (windows.dataset.scene !== frame.id) {
+    windows.dataset.scene = frame.id;
     const mark = el("agent-mark");
     const brand = harnessBrands[scenario.agent];
     mark.className = brand ? "app-symbol " + brand : "app-symbol";
@@ -1559,25 +1576,20 @@ function renderScene(frame, time) {
     set("agent", scenario.agent);
   }
   const typing = renderDialogue(frame, scenario);
-  panels.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.tone === "deny") ? "guard" : "agent";
+  windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.tone === "deny") ? "guard" : "agent";
   const recordedAfter = frame.step.chat.some(entry => entry.executes && entry.status !== "Searching") ? toolRunTime
     : frame.step.phase === "Evidence MCP" ? evidenceReadTime : 0;
   renderBackground(frame, scenario, Boolean(typing || recordedAfter));
   renderWorkflow(frame, scenario, typing);
   if (recordedAfter && !frame.audit) {
-    const run = token;
-    setTimeout(() => {
-      if (run === token) renderBackground(frame, scenario);
-    }, recordedAfter);
+    after(recordedAfter, () => renderBackground(frame, scenario));
   }
   if (typing) {
-    const run = token;
-    setTimeout(() => {
-      if (run !== token) return;
+    after(sendAfter + 45, () => {
       renderBackground(frame, scenario);
       renderWorkflow(frame, scenario);
-      if (activeView === "atlas" || frame.step.phase === "PreToolUse") panels.dataset.focus = "guard";
-    }, sendAfter + 45);
+      if (activeView === "atlas" || frame.step.phase === "PreToolUse") windows.dataset.focus = "guard";
+    });
   }
 }
 let lastDAGProgress = -1;
@@ -1631,17 +1643,23 @@ addEventListener("resize", () => {
   if (!el("knowledge").hidden) drawDAG(lastDAGProgress, frames[frameIndex].audit, true);
   if (!el("ledger").hidden && !el("information-flow").hidden) drawInformationFlow(flowProgress);
 });
-function tick(time) {
-  let frame = frames[frameIndex];
-  if (time - startedAt >= frame.duration && frameIndex < frames.length - 1) {
-    elapsedSceneTime += frame.duration;
-    frame = frames[++frameIndex];
-    renderScene(frame, time);
-  }
+function clockLabel(milliseconds) {
+  const seconds = Math.floor(milliseconds / 1000);
+  return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+function paintScene() {
+  const frame = frames[frameIndex];
   const scenario = examples[frame.id];
-  const elapsed = Math.max(0, Math.min(frame.duration, time - startedAt));
+  const elapsed = playhead - frameStarts[frameIndex];
   const progress = elapsed / frame.duration;
-  sceneProgress.value = elapsedSceneTime + elapsed;
+  sceneProgress.value = Math.round(playhead);
+  sceneProgress.style.setProperty("--played", (playhead / duration * 100) + "%");
+  const timeLabel = clockLabel(playhead) + " / " + clockLabel(duration);
+  if (el("scene-time").textContent !== timeLabel) {
+    set("scene-time", timeLabel);
+    sceneProgress.setAttribute("aria-valuetext", timeLabel.replace(" / ", " of "));
+  }
+  renderDraft(elapsed);
   if (frame.audit) {
     const phase = progress >= .93 ? 4 : progress >= .55 ? 3 : progress >= .37 ? 2 : progress >= .18 ? 1 : 0;
     if (phase !== auditPhase) {
@@ -1651,27 +1669,122 @@ function tick(time) {
     }
     if (auditPhase >= 3) drawDAG(Math.min(1, .77 + (progress - .55) * .52), true);
   } else if (activeView === "atlas") {
-    drawAtlas(scenario, Math.min(1, (time - viewStartedAt) / 2760));
+    drawAtlas(scenario, Math.min(1, (playhead - viewStartedAt) / 2760));
   } else if (activeView === "dag") {
     drawDAG(Math.min(1, progress * 1.65), false);
   }
   if (flowProgress < 1 && !el("ledger").hidden && !el("information-flow").hidden) {
-    drawInformationFlow(Math.max(0, Math.min(1, (time - flowStartedAt) / 440)));
+    drawInformationFlow(Math.max(0, Math.min(1, (playhead - flowStartedAt) / 440)));
   }
-  if (progress < 1) animation = requestAnimationFrame(tick);
+}
+function showFrame(index) {
+  frameIndex = index;
+  playhead = frameStarts[index];
+  sceneEvents = [];
+  renderScene(frames[index]);
+}
+function tick(time) {
+  const target = Math.min(duration, playhead + (previousTick === null ? 0 : time - previousTick));
+  previousTick = time;
+  while (target >= frameStarts[frameIndex + 1]) {
+    runSceneEvents(frameStarts[frameIndex + 1]);
+    showFrame(frameIndex + 1);
+  }
+  runSceneEvents(target);
+  paintScene();
+  if (playhead >= duration) setPlaying(false);
+  else animation = requestAnimationFrame(tick);
+}
+function updatePlaybackToggle() {
+  const label = playing ? "Pause" : playhead >= duration ? "Replay" : "Play";
+  playbackToggle.dataset.playing = String(playing);
+  playbackToggle.setAttribute("aria-label", label);
+  playbackToggle.title = label;
+}
+function setPlaying(next) {
+  if (next !== playing) {
+    playing = next;
+    previousTick = null;
+    if (playing) {
+      windows.removeAttribute("data-seeking");
+      frozenMotion.forEach(motion => motion.play());
+      frozenMotion = [];
+      animation = requestAnimationFrame(tick);
+    } else {
+      cancelAnimationFrame(animation);
+      frozenMotion = windows.getAnimations({ subtree: true }).filter(motion => motion.playState === "running");
+      frozenMotion.forEach(motion => motion.pause());
+      const dialogue = el("dialogue");
+      dialogue.scrollTo({ top: dialogue.scrollTop, behavior: "instant" });
+    }
+  }
+  updatePlaybackToggle();
+}
+function clearMotion() {
+  el("stage-exit")?.remove();
+  el("background-exit")?.remove();
+  windows.getAnimations({ subtree: true }).forEach(motion => motion.cancel());
+  frozenMotion = [];
+}
+function seek(position) {
+  const index = frameStarts.findLastIndex(start => start <= position);
+  seeking = true;
+  clearMotion();
+  windows.setAttribute("data-seeking", "");
+  conversationItems.clear();
+  el("cache").replaceChildren();
+  flowScene = "";
+  if (!learnedBeforePlayback) cached.delete(frames[index].id);
+  showFrame(index);
+  runSceneEvents(position);
+  paintScene();
+  seeking = false;
+  if (position >= duration) setPlaying(false);
+  if (playing) {
+    windows.removeAttribute("data-seeking");
+    previousTick = null;
+  }
+  updatePlaybackToggle();
 }
 function playScene(id) {
-  cancelAnimationFrame(animation);
+  setPlaying(false);
+  clearMotion();
+  resumeAfterScrub = false;
+  windows.removeAttribute("data-seeking");
   conversationItems.clear();
+  learnedBeforePlayback = cached.has(id);
   for (const button of sceneButtons) button.setAttribute("aria-pressed", String(button.dataset.scene === id));
   frames = timelines[id];
-  frameIndex = 0;
-  elapsedSceneTime = 0;
-  sceneProgress.max = frames.reduce((duration, frame) => duration + frame.duration, 0);
-  sceneProgress.value = 0;
-  renderScene(frames[0], performance.now());
-  animation = requestAnimationFrame(tick);
+  duration = 0;
+  frameStarts = frames.map(frame => {
+    const start = duration;
+    duration += frame.duration;
+    return start;
+  });
+  sceneProgress.max = duration;
+  showFrame(0);
+  paintScene();
+  setPlaying(true);
 }
+playbackToggle.addEventListener("click", () => {
+  if (playhead >= duration) playScene(frames[0].id);
+  else setPlaying(!playing);
+});
+sceneProgress.addEventListener("input", () => seek(sceneProgress.valueAsNumber));
+sceneProgress.addEventListener("pointerdown", event => {
+  if (!event.isPrimary || event.button !== 0) return;
+  scrubPointer = event.pointerId;
+  resumeAfterScrub = playing;
+  setPlaying(false);
+});
+function finishScrub(event) {
+  if (event.pointerId !== scrubPointer) return;
+  scrubPointer = null;
+  if (resumeAfterScrub && playhead < duration) setPlaying(true);
+  resumeAfterScrub = false;
+}
+addEventListener("pointerup", finishScrub);
+addEventListener("pointercancel", finishScrub);
 for (const button of sceneButtons) button.addEventListener("click", () => playScene(button.dataset.scene));
 playScene("benign");
 </script>
