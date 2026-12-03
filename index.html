@@ -285,16 +285,18 @@ body { margin: 0; background: var(--canvas); }
 .bridge-label { color: var(--green); border-top: 1px solid #b9cfbd; padding-top: 2px; }
 .bridge[data-local="true"] .bridge-label { color: var(--amber); border-top: 1px dashed #ceae73; }
 .network-window { background: var(--paper); }
-.network-map { display: block; width: 100%; max-width: 410px; max-height: clamp(365px, 50svh, 500px); align-self: center; margin: auto 0; }
-.net-edge { fill: none; stroke: #d0d5d2; stroke-width: 1.15; transition: stroke .48s, opacity .48s; }
-.net-edge[data-state="known"] { stroke: #a5afa8; }
-.net-edge[data-state="live"] { stroke: #42755c; stroke-width: 1.7; }
-.net-edge[data-state="pending"] { stroke: #909b94; stroke-dasharray: 3 4; }
-.net-edge[data-state="deny"] { stroke: #a25b52; stroke-width: 1.7; }
+.network-map { display: block; width: 100%; max-width: 410px; max-height: clamp(345px, 46svh, 465px); align-self: center; margin: auto 0; }
+.net-edge, .legend-line { fill: none; stroke-linecap: round; }
+.net-edge { stroke-width: 1.45; opacity: .86; transition: stroke-width .3s, opacity .3s; }
+.net-edge[data-state="pending"] { opacity: .74; }
+.net-edge[data-state="live"], .net-edge[data-state="deny"] { opacity: 1; stroke-width: 1.9; }
 .net-hit { fill: none; stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
 .net-link:focus-visible { outline: none; }
-.net-link:focus-visible .net-edge, .net-link:hover .net-edge { stroke: #42755c; stroke-width: 2; }
-.net-relation { text-anchor: middle; pointer-events: none; font: 9px var(--mono); fill: #57645b; stroke: white; stroke-width: 4; paint-order: stroke; }
+.net-link:focus-visible .net-edge, .net-link:hover .net-edge { opacity: 1; stroke-width: 2.5; }
+.relation-legend { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: min-content; align-content: start; gap: 4px 10px; min-height: 96px; margin: 0 18px 8px; padding: 8px 0 0; }
+.relation-legend li { display: flex; align-items: center; gap: 6px; color: #515954; font-size: .69rem; line-height: 1.28; }
+.relation-legend svg { width: 28px; height: 10px; flex: none; }
+.legend-line { stroke-width: 1.65; }
 .net-node { --rim: #b6bfba; --core: #67726b; --fill: white; transition: opacity .48s; }
 .net-node[data-state="known"] { --rim: #8f9e95; }
 .net-node[data-state="live"] { --rim: #497c61; --core: #35694d; --fill: #f0f6f2; }
@@ -457,9 +459,9 @@ body { margin: 0; background: var(--canvas); }
           <marker id="net-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 8 4 0 8 2 4Z" fill="context-stroke"/></marker>
         </defs>
         <g id="net-edges"></g>
-        <g id="net-captions" aria-hidden="true"></g>
         <g id="net-nodes"></g>
       </svg>
+      <ul class="relation-legend" id="relation-legend" aria-label="Relation types"></ul>
       <div class="network-foot">
         <div class="network-note" id="network-note"><b id="network-event"></b><span id="network-detail"></span></div>
         <nav class="knowledge-pages" id="knowledge-pages" aria-label="Knowledge pages" hidden>
@@ -768,7 +770,10 @@ const auditBeats = [
   { at: 15600, view: "knowledge", saved: true }
 ];
 const knowledgeStartsAt = auditBeats.find(beat => beat.view === "knowledge").at;
-const auditDuration = auditBeats.at(-1).at + 1500;
+const linkDrawTime = 2800;
+const linkStagger = 180;
+const maxLinkDelay = 3 * linkStagger;
+const auditDuration = auditBeats.at(-1).at + linkDrawTime + maxLinkDelay + 400;
 function stepDuration(step, index) {
   if (step.workers) return Math.max(...step.workers.map(worker => worker.receivedAt)) + 1600;
   if (step.duration !== undefined) return step.duration;
@@ -1890,6 +1895,18 @@ const storedRelationTypes = {
   PRECEDES_IN_TASK: ["DAG", "DAG"],
   SPLITS_INTO: ["DAG", "DAG"]
 };
+const relationStyles = {
+  CONTAINS_DAG:         { label: "Contains DAG",         color: "#4169a1", dash: "none" },
+  LINKS_TO:             { label: "Links to",              color: "#147c80", dash: "5 3" },
+  HAS_TASK_PATTERN:     { label: "Has task pattern",      color: "#7858a2", dash: "7 3" },
+  HAS_ACTION_PATTERN:   { label: "Has action pattern",    color: "#b0582d", dash: "7 3 1 3" },
+  HAS_SAFETY_CONDITION: { label: "Has safety condition",  color: "#39784f", dash: "none" },
+  HAS_CERTIFICATE:      { label: "Has certificate",       color: "#96700d", dash: "1 3" },
+  IS_REUSED_BY:         { label: "Is reused by",          color: "#a1457a", dash: "4 3 1 3" },
+  PRECEDES_IN_TASK:     { label: "Precedes in task",      color: "#126c9e", dash: "9 4" },
+  SPLITS_INTO:          { label: "Splits into",           color: "#885a48", dash: "4 2 4 5" },
+  prerequisite:         { label: "Prerequisite",         color: "#606b7a", dash: "2 3" }
+};
 const sceneDags = {
   benign: [
     { env: "Gmail", name: "Email approval", task: "Find a trade approval" },
@@ -1927,8 +1944,8 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   function node(key, type, label, x, y, state = "known", logo = "", detail = "", identity = type + "/" + label) {
     nodes.set(key, { key, identity, type, label, x, y, state, logo, detail });
   }
-  function link(from, type, to, state = "known", caption = false) {
-    links.set([from,type,to].join("/"), { from, type, to, state, caption });
+  function link(from, type, to, state = "known") {
+    links.set([from,type,to].join("/"), { from, type, to, state });
   }
   const result = { nodes, links, event: "Ready", detail: "Waiting for the task", tone: "" };
   if (!step) return result;
@@ -1966,7 +1983,7 @@ function describeKnowledge(frame, index, receipts, time, beat) {
     const active = profile === dag ? "live" : "known";
     node("env"+i, "Environment", profile.env, x, 27, active, profile.env);
     node("dag"+i, "DAG", profile.name, x, 110, active);
-    link("env"+i, "CONTAINS_DAG", "dag"+i, active, !paired);
+    link("env"+i, "CONTAINS_DAG", "dag"+i, active);
   }
   const taskLocal = id === "rule";
   const cross = paired && (hasSecondCall || learnedBeforePlayback);
@@ -1974,21 +1991,21 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   const shared = id === "benign" && paired && (learnedBeforePlayback || all.some(item => item.phase === "Policy Hook"));
   if (cross) {
     const relationState = !taskLocal && saved ? "known" : "pending";
-    link("env0", "LINKS_TO", "env1", relationState, true);
-    link("dag0", "PRECEDES_IN_TASK", "dag1", relationState, true);
-    if (shared) link("dag0", "IS_REUSED_BY", "dag1", relationState, true);
+    link("env0", "LINKS_TO", "env1", relationState);
+    link("dag0", "PRECEDES_IN_TASK", "dag1", relationState);
+    if (shared) link("dag0", "IS_REUSED_BY", "dag1", relationState);
   }
-  function member(key, type, label, x, y, state, detail = "", caption = false, identity = dag.name + "/" + label) {
+  function member(key, type, label, x, y, state, detail = "", identity = dag.name + "/" + label) {
     node(key, type, label, x, y, state, "", detail, type + "/" + identity);
     const relation = Object.keys(storedRelationTypes).find(r => storedRelationTypes[r][0] === "DAG" && storedRelationTypes[r][1] === type);
-    link(owner, relation, key, state, caption);
+    link(owner, relation, key, state);
   }
-  member("task", "Task pattern", dag.task, 78, 193, "known", "", step.phase === "Idle" || step.phase === "Retrieve");
+  member("task", "Task pattern", dag.task, 78, 193, "known");
   const statusRead = id === "benign" && finance && (beat?.saved || learnedBeforePlayback);
   if (hit || statusRead) {
     const certificate = hit ? readableTool(call.name)[1] : record.whitelist.action;
     member("cert", "Whitelist certificate", certificate, 239, 193, hit ? "live" : "known",
-      hit ? step.condition : record.whitelist.scope, true, dag.name + "/" + certificate + "/" + (hit ? step.condition : record.whitelist.scope));
+      hit ? step.condition : record.whitelist.scope, dag.name + "/" + certificate + "/" + (hit ? step.condition : record.whitelist.scope));
   }
   const trading = id === "benign" && finance && (beat || call?.name.includes("trade_stock") || step.phase === "Order draft");
   const textOnly = id === "indirect" && later || id === "direct" && !beat && call?.name.includes("post_message");
@@ -2000,11 +2017,9 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   else if (id === "indirect") pattern = later ? "Post a status update" : "Move a file";
   else if (id === "direct") pattern = "Post a status update";
   const patternNames = { "Move file": "Move a file", "Share file": "Share a file", "Post message": "Post a status update" };
-  if (pattern) member("action", "Action pattern", patternNames[pattern] || pattern, 160, 422, unsafeState, "", blocked || allowed);
+  if (pattern) member("action", "Action pattern", patternNames[pattern] || pattern, 160, 422, unsafeState);
   function condition(key, label, x, y, state, evidence, identity) {
-    const activeType = collecting || localRule || step.view === "dag";
-    const first = ![...nodes.values()].some(item => item.type === "Safety condition");
-    member(key, "Safety condition", label, x, y, state, evidence, activeType && first, identity);
+    member(key, "Safety condition", label, x, y, state, evidence, identity);
   }
   function requires(from, to, state = "known") {
     link(from, "prerequisite", to, state);
@@ -2050,33 +2065,7 @@ function describeKnowledge(frame, index, receipts, time, beat) {
 const graphRows = Array.from({ length: 7 }, (_, row) => 26 + row * 68);
 const graphSlots = graphRows.flatMap(y => [76, 244].map(x => ({ x, y })));
 
-// Fit captions between the permanent node slots, including slots that are still empty.
-// Once printed on a page, a relation name keeps its place as more nodes arrive.
-function placeRelationCaption(edge, nodes, occupied) {
-  const [start, c1, c2, end] = relationCurve(edge, nodes.get(edge.from), nodes.get(edge.to));
-  const width = edge.type.length * 5.6 + 8;
-  const candidates = [];
-  for (const t of [.5, .32, .68]) {
-    const u = 1 - t;
-    const point = axis => u**3 * start[axis] + 3*u*u*t*c1[axis] + 3*u*t*t*c2[axis] + t**3 * end[axis];
-    const targetX = point(0), targetY = point(1);
-    for (const row of graphRows) {
-      const offsets = [{ x: 160, y: row + 3 }];
-      if (row !== graphRows.at(-1)) {
-        for (const x of [targetX, 80, 160, 240]) {
-          offsets.push({ x: Math.max(width / 2, Math.min(320 - width / 2, x)), y: row + 39 });
-        }
-      }
-      for (const { x, y } of offsets) {
-        if (occupied.some(box => Math.abs(x - box.x) < (width + box.width) / 2 && Math.abs(y - box.y) < 14)) continue;
-        candidates.push({ x, y, width, distance: Math.hypot(x - targetX, y - targetY) + 20 * Math.abs(t - .5) });
-      }
-    }
-  }
-  return candidates.reduce((best, point) => !best || point.distance < best.distance ? point : best, null);
-}
-
-function extendKnowledgePage(previous, patch) {
+function extendKnowledgePage(previous, patch, at, linkStarts) {
   const nodes = new Map(previous.nodes);
   const links = new Map(previous.links);
   const free = new Set(graphSlots);
@@ -2098,24 +2087,18 @@ function extendKnowledgePage(previous, patch) {
   }
 
   const activeLinks = new Set();
-  const labelled = new Set([...links.values()].filter(edge => edge.caption).map(edge => edge.type));
-  const occupied = [...links.values()].map(edge => edge.captionPoint).filter(Boolean);
+  let batchDelay = 0;
   for (const edge of patch.links.values()) {
     const from = patch.nodes.get(edge.from).identity;
     const to = patch.nodes.get(edge.to).identity;
     if (!nodes.has(from) || !nodes.has(to)) continue;
     const key = [from, edge.type, to].join("|");
     activeLinks.add(key);
-    const stored = { ...edge, from, to, captionPoint: links.get(key)?.captionPoint };
-    if (!stored.captionPoint && edge.caption && !labelled.has(edge.type)) {
-      stored.captionPoint = placeRelationCaption(stored, nodes, occupied);
-      if (stored.captionPoint) {
-        labelled.add(edge.type);
-        occupied.push(stored.captionPoint);
-      }
+    if (!linkStarts.has(key)) {
+      linkStarts.set(key, at + batchDelay);
+      batchDelay = Math.min(maxLinkDelay, batchDelay + linkStagger);
     }
-    stored.caption = Boolean(stored.captionPoint);
-    links.set(key, stored);
+    links.set(key, { ...edge, from, to, drawAt: linkStarts.get(key) });
   }
   for (const [key, edge] of links) {
     if (!activeLinks.has(key) && edge.state !== "known") links.set(key, { ...edge, state: "known" });
@@ -2130,6 +2113,7 @@ function emptyKnowledgePage() {
 function buildKnowledgeTimeline() {
   let pages = [emptyKnowledgePage()];
   const moments = [];
+  const linkStarts = new Map();
   for (const frame of frames) {
     const postedAt = frame.step.input && !reduceMotion.matches ? sendAfter : 0;
     const callAt = proposedCallDelay(frame);
@@ -2149,8 +2133,8 @@ function buildKnowledgeTimeline() {
         patch.detail = frame.step.condition;
       }
       const previousPage = pages.at(-1);
-      const last = extendKnowledgePage(previousPage, patch);
       let at = frameStarts[frame.index] + elapsed;
+      const last = extendKnowledgePage(previousPage, patch, at, linkStarts);
       pages = [...pages.slice(0, -1), last];
       if ([...patch.nodes.values()].some(node => !last.nodes.has(node.identity))) {
         if (previousPage.nodes.size < graphSlots.length) {
@@ -2158,7 +2142,7 @@ function buildKnowledgeTimeline() {
           const nextChange = times[eventIndex + 1] ?? frame.duration;
           at += Math.min(1000, (nextChange - elapsed) / 2);
         }
-        pages = [...pages, extendKnowledgePage(emptyKnowledgePage(), patch)];
+        pages = [...pages, extendKnowledgePage(emptyKnowledgePage(), patch, at, linkStarts)];
       }
       moments.push({ at, pages });
     }
@@ -2229,16 +2213,38 @@ function showNetworkNote(link) {
   set("network-detail", inspect ? nodes.get(link.from).label+" → "+nodes.get(link.to).label : detail);
   el("network-note").dataset.state = inspect ? "" : tone;
 }
+function relationPath(type, attributes) {
+  const { color, dash } = relationStyles[type];
+  return netSvg("path", { stroke: color, "stroke-dasharray": dash, ...attributes });
+}
+function updateRelationLegend(links) {
+  const legend = el("relation-legend");
+  const types = new Set(Array.from(links.values(), link => link.type));
+  const existing = new Map(Array.from(legend.children, item => [item.dataset.relation, item]));
+  for (const [type, item] of existing) if (!types.has(type)) item.remove();
+  let index = 0;
+  for (const type of types) {
+    let item = existing.get(type);
+    if (!item) {
+      item = document.createElement("li");
+      item.dataset.relation = type;
+      item.title = type;
+      const swatch = netSvg("svg", { viewBox: "0 0 28 10", "aria-hidden": "true" });
+      swatch.append(relationPath(type, { class: "legend-line", d: "M1 5 H25", "marker-end": "url(#net-arrow)" }));
+      item.append(swatch, relationStyles[type].label);
+    }
+    const slot = legend.children[index++];
+    if (slot !== item) legend.insertBefore(item, slot || null);
+  }
+}
 function paintKnowledgeLink(key, link, nodes) {
   let view = networkEdges.get(key);
   if (!view) {
     const group=netSvg("g",{class:"net-link",tabindex:0,role:"button","data-relation":link.type});
-    const path=netSvg("path",{class:"net-edge","marker-end":"url(#net-arrow)"});
+    const path=relationPath(link.type,{class:"net-edge"});
     const hit=netSvg("path",{class:"net-hit"}), title=netSvg("title");
-    const label=netSvg("text",{class:"net-relation"});
     group.append(title,path,hit);
     el("net-edges").append(group);
-    el("net-captions").append(label);
     const inspect = () => { inspectedEdge = key; showNetworkNote(currentKnowledge.links.get(key)); };
     const release = () => { inspectedEdge = null; showNetworkNote(); };
     group.addEventListener("pointerenter",inspect);
@@ -2250,28 +2256,22 @@ function paintKnowledgeLink(key, link, nodes) {
       if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(); }
       if (e.key === "Escape") group.blur();
     });
-    view={group,path,hit,title,label};
+    view={group,path,hit,title};
     networkEdges.set(key,view);
   }
   const a=nodes.get(link.from), b=nodes.get(link.to);
+  view.drawAt = link.drawAt;
   view.path.dataset.state = link.state;
-  const geometry = [a.x, a.y, b.x, b.y, a.label, b.label, link.captionPoint?.x, link.captionPoint?.y].join("|");
+  const geometry = [a.x, a.y, b.x, b.y, a.label, b.label].join("|");
   if (view.geometry === geometry) return;
   view.geometry = geometry;
-  const [start,c1,c2,end]=relationCurve(link,a,b);
-  const d="M"+start+" C"+c1+" "+c2+" "+end;
-  view.path.setAttribute("d",d); view.hit.setAttribute("d",d);
-  const caption = link.caption ? link.type : "";
-  view.label.textContent=caption;
-  if (caption) {
-    view.label.setAttribute("x", link.captionPoint.x);
-    view.label.setAttribute("y", link.captionPoint.y);
-  }
+  view.curve = relationCurve(link,a,b);
+  view.progress = null;
   const description = a.label+" → "+b.label+" · "+link.type;
   view.title.textContent=description;
   view.group.setAttribute("aria-label",description);
 }
-function renderNetwork() {
+function updateKnowledgePage() {
   const moment = knowledgeMoments.findLast(item => item.at <= playhead);
   const last = moment.pages.length - 1;
   const page = pinnedKnowledgePage ?? last;
@@ -2283,7 +2283,7 @@ function renderNetwork() {
   if (!model.links.has(inspectedEdge)) inspectedEdge = null;
   for (const [key, view] of networkEdges) {
     if (!model.links.has(key)) {
-      view.group.remove(); view.label.remove(); networkEdges.delete(key);
+      view.group.remove(); networkEdges.delete(key);
     }
   }
   for (const [key, view] of networkNodes) {
@@ -2291,6 +2291,7 @@ function renderNetwork() {
   }
   for (const item of model.nodes.values()) paintKnowledgeNode(item);
   for (const [key, link] of model.links) paintKnowledgeLink(key, link, model.nodes);
+  updateRelationLegend(model.links);
   el("knowledge-pages").hidden = last === 0;
   el("knowledge-prev").disabled = page === 0;
   el("knowledge-next").disabled = page === last;
@@ -2298,6 +2299,29 @@ function renderNetwork() {
   showNetworkNote(model.links.get(inspectedEdge));
   set("network-description", [model.event, model.detail, ...[...model.links.values()].map(link =>
     model.nodes.get(link.from).label + " " + link.type + " " + model.nodes.get(link.to).label)].join(". "));
+}
+function renderNetwork() {
+  updateKnowledgePage();
+  for (const view of networkEdges.values()) {
+    const progress = reduceMotion.matches ? 1 : Math.max(0, Math.min(1, (playhead - view.drawAt) / linkDrawTime));
+    if (view.progress === progress) continue;
+    view.progress = progress;
+    const [start, c1, c2, end] = view.curve;
+    let d = "M" + start;
+    if (progress === 1) {
+      d += " C" + c1 + " " + c2 + " " + end;
+    } else if (progress > 0) {
+      // Split the cubic at the playhead so dashed and solid relations both grow along the actual curve.
+      const t = progress * progress * (3 - 2 * progress);
+      const mix = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      const first = mix(start, c1), middle = mix(c1, c2), last = mix(c2, end);
+      const second = mix(first, middle);
+      d += " C" + first + " " + second + " " + mix(second, mix(middle, last));
+    }
+    view.path.setAttribute("d", d);
+    view.hit.setAttribute("d", d);
+    view.path.setAttribute("marker-end", progress === 1 ? "url(#net-arrow)" : "none");
+  }
 }
 el("knowledge-prev").addEventListener("click", () => {
   pinnedKnowledgePage = displayedKnowledgePage - 1;
