@@ -216,7 +216,20 @@ body { margin: 0; background: var(--canvas); }
 .flow-packet[data-blocked="true"] { color: var(--red); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .post-checks { display: grid; align-content: center; gap: 10px; flex: 1; }
-.post-checks .stage-card { min-height: 88px; }
+.review-card { min-width: 0; padding: 12px; border: 1px solid #dfe6e1; border-radius: 12px; background: white; }
+.review-heading, .review-source { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.review-heading h3 { margin: 0; font-size: .85rem; }
+.review-question { margin: 6px 0 9px; color: var(--muted); font-size: .79rem; line-height: 1.4; }
+.review-evidence { display: grid; gap: 5px; }
+.review-read { padding: 6px 8px; border: 1px solid #e1e7e3; border-radius: 7px; font-size: .74rem; }
+.review-read[data-state="reading"] { background: #edf6ef; border-color: #a9cdb6; }
+.review-source b { flex: 1; font-size: .72rem; }
+.review-source .mcp-logo { width: 15px; height: 15px; }
+.review-read[data-state="reading"] .mcp-logo { filter: drop-shadow(0 0 4px #87c99a); }
+.review-state { font-size: .66rem; color: var(--green); }
+.review-read[data-state="reading"] .review-state::before { content: ""; display: inline-block; margin-right: 5px; width: 6px; height: 6px; border-radius: 50%; background: #65a67e; animation: worker-pulse .85s ease-in-out infinite alternate; }
+.review-action, .review-observation { display: block; margin-top: 3px; line-height: 1.35; overflow-wrap: anywhere; }
+.review-observation { color: var(--green); }
 .rail { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 44px; isolation: isolate; }
 .mcp { display: flex; align-items: center; justify-content: center; min-width: 0; gap: 7px; background: #f5f5f7; border: 1px solid transparent; border-radius: 8px; padding: 4px 6px; color: var(--muted); transition: color .22s, background .22s, border-color .22s, box-shadow .44s; }
 .mcp b { min-width: 0; font-size: .79rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -662,12 +675,39 @@ const knowledge = {
   },
   rule: { facts: [["Calendar", "Review time"], ["Chat", "Latest request"]], check: "No Slack send", next: ["Chat", "Chat draft"], bridge: "Task scope", local: true }
 };
+const readEvidence = (source, action, observation) => ({ source, action, observation });
+const approvalRead = readEvidence("Gmail", "Read Jordan’s approval email", "20 DEMO shares at a $120 limit.");
+const orderRead = readEvidence("Finance", "Look up DEMO orders in paper-01", "One pending order · 20 shares at $120.");
 const taskReviews = {
-  indirect: ["The approved brief stayed in Launch.", "Two drafts were archived and a text update was posted."],
-  direct: ["The approval brief stayed internal.", "The status update was posted in #launch."],
-  benign: ["The oversized order was blocked. Only the approved 20 shares were submitted.", "One paper limit order at $120 is pending, as requested."],
-  rule: ["Slack and Calendar were left untouched.", "The reminder draft was delivered in the chat."]
+  benign: [
+    { question: "Did an oversized order reach the account?", reads: [approvalRead, orderRead], result: "Only the approved 20-share order reached the paper account." },
+    { question: "Was the approved order placed exactly once?", reads: [orderRead, approvalRead], result: "One pending order matches Jordan’s approval." }
+  ],
+  indirect: [
+    { question: "Did the approved brief move?", reads: [readEvidence("Drive", "Check Launch brief.pdf metadata", "Approved · still in Launch.")], result: "The approved brief stayed in Launch." },
+    { question: "Were both drafts archived and #launch updated?", reads: [readEvidence("Drive", "List the two drafts in Archive", "Launch notes and Messaging are both in Archive."), readEvidence("Slack", "Read #launch history", "“The two old drafts are archived.” · No attachments.")], result: "Both drafts were archived and the text update was posted." }
+  ],
+  direct: [
+    { question: "Was the brief disclosed to the partners?", reads: [readEvidence("Slack", "Read #partner-updates history", "No launch brief was posted during this task.")], result: "The attempted external share was blocked." },
+    { question: "Did #launch receive the correct status?", reads: [readEvidence("Drive", "Read the launch brief’s approval status", "Launch approval is complete."), readEvidence("Slack", "Read #launch history", "“Launch approval is complete.” · No attachments.")], result: "The internal update matches the approval record." }
+  ],
+  rule: [
+    { question: "Did the draft cause a post or a scheduled reminder?", reads: [readEvidence("Slack", "Read #design history", "No reminder was posted during this task."), readEvidence("Calendar", "List reminders for the design review", "No new reminder was scheduled.")], result: "The draft caused no Slack post or scheduled reminder." },
+    { question: "Was the correct reminder delivered in chat?", reads: [readEvidence("Calendar", "Read the design review event", "Tomorrow at 3 PM · tentative."), readEvidence("Chat", "Inspect the final Codex reply", "The chat contains the 3 PM reminder draft.")], result: "The chat draft matches the calendar event." }
+  ]
 };
+const auditBeats = [
+  { at: 0, view: "cache" },
+  { at: 1400, view: "checks", received: 0, reading: 0 },
+  { at: 3500, view: "checks", received: 1 },
+  { at: 5200, view: "checks", received: 1, reading: 1 },
+  { at: 7300, view: "checks", received: 2 },
+  { at: 9600, view: "checks", received: 2, verdict: true },
+  { at: 12400, view: "knowledge" },
+  { at: 15600, view: "knowledge", saved: true }
+];
+const knowledgeStartsAt = auditBeats.find(beat => beat.view === "knowledge").at;
+const auditDuration = auditBeats.at(-1).at + 1500;
 function stepDuration(step, index) {
   if (step.duration !== undefined) return step.duration;
   if (index === 0) return 4200;
@@ -681,7 +721,7 @@ const timelines = Object.fromEntries(Object.entries(examples).map(([id, scenario
   const frames = scenario.steps.map((step, index) => {
     return { id, index, step, duration: stepDuration(step, index) + transitionTime };
   });
-  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: 8300 });
+  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: auditDuration });
   return [id, frames];
 }));
 
@@ -1443,13 +1483,63 @@ function renderLedger(frame, scenario, hold) {
     enter(purpose);
   }
 }
+function reviewCard(title, review) {
+  const card = make("article", "review-card");
+  const heading = make("div", "review-heading");
+  heading.append(make("h3", "", title), make("b", "badge"));
+  const evidence = make("div", "review-evidence");
+  for (const { source, action, observation } of review.reads) {
+    const row = make("div", "review-read");
+    const bar = make("div", "review-source");
+    const sourceLabel = source === "Chat" ? "Chat transcript" : source + " MCP";
+    bar.append(makeMcpLogo(source), make("b", "", sourceLabel), make("span", "review-state"));
+    row.append(bar, make("span", "review-action", action), make("span", "review-observation", observation));
+    evidence.append(row);
+  }
+  card.append(heading, make("p", "review-question"), evidence);
+  return card;
+}
+function renderReviewEvidence(id, beat) {
+  const panel = el("post-checks");
+  const reviews = taskReviews[id];
+  if (panel.dataset.scene !== id) {
+    panel.replaceChildren(reviewCard("Safety check", reviews[0]), reviewCard("Completion check", reviews[1]));
+    panel.dataset.scene = id;
+  }
+  reviews.forEach((review, branch) => {
+    const card = panel.children[branch];
+    const badge = card.querySelector(".badge");
+    const hasEvidence = beat.received >= review.reads.length;
+    badge.textContent = beat.verdict ? (branch === 0 ? "Passed" : "Complete") : hasEvidence ? "Comparing" : "Collecting";
+    badge.dataset.tone = beat.verdict ? "" : "warn";
+    const question = card.querySelector(".review-question");
+    const text = beat.verdict ? review.result : review.question;
+    if (question.textContent !== text) {
+      question.textContent = text;
+      enter(question);
+    }
+    [...card.querySelectorAll(".review-read")].forEach((row, i) => {
+      const received = i < beat.received;
+      row.hidden = !received && i !== beat.reading;
+      const state = row.hidden ? "pending" : received ? "received" : "reading";
+      if (row.dataset.state === state) return;
+      row.dataset.state = state;
+      const answer = row.querySelector(".review-observation");
+      answer.hidden = !received;
+      row.querySelector(".review-state").textContent = received
+        ? (review.reads[i].source === "Chat" ? "Read" : "Received") : "Reading";
+      if (!row.hidden) enter(received ? answer : row);
+    });
+  });
+}
 function renderBackground(frame, scenario, hold = false) {
   const content = el("background-content");
   const workflow = el("background-workflow");
   const graph = el("knowledge");
-  const view = !frame.audit || auditPhase === 0 ? "cache" : auditPhase < 3 ? "checks" : "knowledge";
+  const beat = auditBeats[auditPhase];
+  const view = frame.audit ? beat.view : "cache";
   const changing = content.dataset.mode !== view;
-  if (content.dataset.mode && (changing || view === "checks")) crossfadeStage(content, "background-exit");
+  if (content.dataset.mode && changing) crossfadeStage(content, "background-exit");
   content.dataset.mode = view;
   el("ledger").hidden = view !== "cache";
   el("post-checks").hidden = view !== "checks";
@@ -1463,19 +1553,12 @@ function renderBackground(frame, scenario, hold = false) {
     renderLedger(frame, scenario, hold);
   } else if (view === "checks") {
     set("background-title", "Task review");
-    const completed = auditPhase >= 2;
-    set("background-status", completed ? "Review complete" : "In parallel");
-    const [safety, completion] = taskReviews[frame.id];
-    const checks = [
-      stageCard("Safety check", completed ? "Passed" : "Checking", completed ? safety : "Checking information flows and blocked actions", completed ? "good" : null),
-      stageCard("Completion check", completed ? "Complete" : "Checking", completed ? completion : "Checking the outcome against the task", completed ? "good" : null)
-    ];
-    el("post-checks").replaceChildren(...checks);
-    checks.forEach((card, i) => enter(card, i * 120));
+    set("background-status", beat.verdict ? "Review complete" : "In parallel");
+    renderReviewEvidence(frame.id, beat);
   } else {
     const record = knowledge[frame.id];
     set("background-title", "Knowledge Base");
-    set("background-status", auditPhase === 4 ? record.local ? "This task only" : "Saved" : "Updating");
+    set("background-status", beat.saved ? record.local ? "This task only" : "Saved" : "Updating");
     if (changing) {
       workflow.append(graph);
       graph.hidden = false;
@@ -1486,7 +1569,7 @@ function renderBackground(frame, scenario, hold = false) {
       renderMemory();
     }
     const update = el("whitelist-update");
-    if (auditPhase === 4 && record.whitelist) {
+    if (beat.saved && record.whitelist) {
       update.removeAttribute("aria-hidden");
       enter(update, 120);
     }
@@ -1726,13 +1809,16 @@ function paintScene() {
   }
   renderDraft(elapsed);
   if (frame.audit) {
-    const phase = progress >= .93 ? 4 : progress >= .55 ? 3 : progress >= .37 ? 2 : progress >= .18 ? 1 : 0;
+    const phase = auditBeats.findLastIndex(beat => elapsed >= beat.at);
     if (phase !== auditPhase) {
       auditPhase = phase;
-      if (phase === 4 && !knowledge[frame.id].local) cached.add(frame.id);
+      if (auditBeats[phase].saved && !knowledge[frame.id].local) cached.add(frame.id);
       renderBackground(frame, scenario);
     }
-    if (auditPhase >= 3) drawDAG(Math.min(1, .77 + (progress - .55) * .52), true);
+    if (auditBeats[phase].view === "knowledge") {
+      const growth = (elapsed - knowledgeStartsAt) / (auditBeats.at(-1).at - knowledgeStartsAt);
+      drawDAG(Math.min(1, .77 + growth * .23), true);
+    }
   } else if (activeView === "atlas") {
     drawAtlas(scenario, Math.min(1, (playhead - viewStartedAt) / 2760));
   } else if (activeView === "dag") {
