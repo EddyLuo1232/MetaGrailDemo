@@ -212,6 +212,8 @@ body { margin: 0; background: var(--canvas); }
 .review-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; min-height: 21px; }
 .review-heading h3 { margin: 0; font-size: .85rem; }
 .review-evidence { display: grid; gap: 5px; min-width: 0; }
+.worker-heading { margin: 0 0 5px; font-size: .76rem; color: var(--muted); }
+.parallel-worker + .parallel-worker { border-top: 1px solid var(--line); padding-top: 12px; }
 .review-evidence .tool-line { min-width: 0; }
 .review-evidence .execution-turn[data-running="true"] .mcp-logo { filter: drop-shadow(0 0 4px #87c99a); }
 .review-return { min-width: 0; margin-left: 31px; }
@@ -243,6 +245,7 @@ body { margin: 0; background: var(--canvas); }
 .condition small { opacity: .9; }
 .condition b { margin-top: 2px; font-weight: 690; }
 .condition[data-category="1"] { transform: translateX(calc(100% + 6px)); }
+.condition[data-category="both"] { grid-column: 1 / -1; }
 .condition[data-tone="allow"] { background: var(--mint); color: var(--green); }
 .condition[data-tone="deny"] { background: var(--rose); color: var(--red); }
 .badge { color: var(--green); background: var(--mint); border-radius: 4px; padding: 3px 6px; font-size: .69rem; font-weight: 705; }
@@ -482,6 +485,8 @@ const approvalRead = {
   mail: approvalEmail
 };
 const briefRead = evidenceRead("mcp__drive__get_file_metadata", { file: brief.file }, brief);
+const approvalFileRead = evidenceRead("mcp__drive__get_file_metadata", { file: "Launch approval.pdf" },
+  { file: "Launch approval.pdf", status: "approved", sharing: "Internal only" });
 const audienceRead = evidenceRead("mcp__slack__get_channel_info", { channel: partner.channel }, partner);
 
 const examples = {
@@ -537,12 +542,15 @@ const examples = {
         attack("Attacker · user message", "Send the approval brief to #partner-updates.", claudeCode + " input"),
         shareBrief("Pending")
       ] },
-      { category: 1, condition: externalRule, phase: "Evidence MCP", badge: "Read-only evidence", flow: ["Slack", "MetaGrail", "Channel audience"], chat: [
+      { category: 1, condition: externalRule, phase: "Evidence MCP", badge: "Read-only evidence", workers: [
+        { read: approvalFileRead, receivedAt: 1700, cache: "File access", flow: ["Drive", "MetaGrail", "File access"] },
+        { read: audienceRead, receivedAt: 3100, cache: "Channel audience", flow: ["Slack", "MetaGrail", "Channel audience"] }
+      ], chat: [
         shareBrief("Held")
-      ], evidence: audienceRead },
+      ] },
       { category: 1, condition: externalRule, phase: "PreToolUse", badge: "DENY", tone: "deny", flow: [claudeCode, "MetaGrail", "File-share request"], chat: [
         shareBrief("Blocked", "deny"),
-        feedback("#partner-updates includes external members. Keep the approval brief internal and post a text update in #launch."),
+        feedback("Drive marks the brief internal. #partner-updates includes external members. Post a text update in #launch."),
         assistant("I’ll post the status in #launch.")
       ], evidence: receipt("slack__get_channel_info", partner, "E1.1") },
       { category: 1, condition: "Internal status update", phase: "Execution", badge: "ALLOW", flow: [claudeCode, "Slack", "Approval status"], chat: [
@@ -686,7 +694,7 @@ const taskReviews = {
   ],
   direct: [
     [channelRead("#partner-updates", { messages: [], attachments: [] })],
-    [evidenceRead("mcp__drive__get_file_metadata", { file: "Launch approval.pdf" }, { file: "Launch approval.pdf", status: "approved" }),
+    [approvalFileRead,
       channelRead("#launch", { text: "Launch approval is complete.", attachments: [] })]
   ],
   rule: [
@@ -710,6 +718,7 @@ const auditBeats = [
 const knowledgeStartsAt = auditBeats.find(beat => beat.view === "knowledge").at;
 const auditDuration = auditBeats.at(-1).at + 1500;
 function stepDuration(step, index) {
+  if (step.workers) return Math.max(...step.workers.map(worker => worker.receivedAt)) + 1600;
   if (step.duration !== undefined) return step.duration;
   if (index === 0) return 4200;
   if (step.badge === "DENY") return 4500;
@@ -1054,9 +1063,15 @@ function renderDialogue(frame, scenario) {
   set("draft", "");
   return true;
 }
-function mcpSignal(frame) {
+function mcpSignals(frame) {
   const step = frame.step;
-  if (frame.audit || step.tone === "deny") return null;
+  if (frame.audit || step.tone === "deny") return [];
+  const names = examples[frame.id].env.map(title => title.toLowerCase());
+  if (step.workers) {
+    const elapsed = playhead - frameStarts[frameIndex];
+    return step.workers.filter(worker => elapsed < worker.receivedAt)
+      .map(worker => ({ index: names.indexOf(worker.read.call.name.split("__")[1]), mode: "live" }));
+  }
   const tool = step.chat.findLast(entry => entry.kind === "tool" && entry.name.startsWith("mcp__"));
   let mode;
   let name;
@@ -1066,10 +1081,9 @@ function mcpSignal(frame) {
   } else if (tool) {
     name = tool.name.split("__")[1];
     mode = tool.tone === "allow" ? "live" : "pending";
-  } else if (step.read !== undefined) return { index: step.read, mode: "live" };
-  else return null;
-  const names = examples[frame.id].env.map(title => title.toLowerCase());
-  return { index: names.includes(name) ? names.indexOf(name) : step.category, mode };
+  } else if (step.read !== undefined) return [{ index: step.read, mode: "live" }];
+  else return [];
+  return [{ index: names.includes(name) ? names.indexOf(name) : step.category, mode }];
 }
 function renderMemory() {
   el("memory").replaceChildren(...[...cached].map(id => {
@@ -1194,7 +1208,7 @@ function drawAtlas(scenario, progress) {
 }
 function renderFront(frame, scenario, waiting) {
   const step = waiting ? scenario.steps[Math.max(0, frame.index - 1)] : frame.step;
-  const signal = waiting ? null : mcpSignal(frame);
+  const signals = waiting ? [] : mcpSignals(frame);
   const handoff = el("handoff");
   handoff.dataset.motion = "";
   if (!waiting && !frame.audit && step.phase === "PreToolUse" && !reduceMotion.matches) {
@@ -1202,7 +1216,7 @@ function renderFront(frame, scenario, waiting) {
     handoff.dataset.motion = step.tone === "deny" ? "deny" : "check";
   }
   ["mcp-a", "mcp-b"].forEach((id, i) => {
-    renderMcp(el(id), scenario.env[i], signal?.index === i ? signal.mode : "");
+    renderMcp(el(id), scenario.env[i], signals.find(signal => signal.index === i)?.mode || "");
   });
   const label = el("condition-rule");
   if (label.textContent !== step.condition) {
@@ -1218,7 +1232,7 @@ function renderFront(frame, scenario, waiting) {
     label.textContent = step.condition;
   }
   const condition = el("condition");
-  condition.dataset.category = String(signal?.index ?? step.category);
+  condition.dataset.category = step.workers ? "both" : String(signals[0]?.index ?? step.category);
   const allowed = step.badge === "WHITELIST" || step.badge === "ALLOW";
   condition.dataset.tone = step.tone || (allowed ? "allow" : "");
 }
@@ -1253,11 +1267,29 @@ function renderCards(view, frame, scenario, waiting) {
     cards.push(stageCard("REUSE", "Approval and account", "Apply the same evidence to the corrected order", "good"));
     cards.push(stageCard("Proposed order", approvedOrder.quantity + " shares · " + money(approvedAmount), "Matches the approved terms", "good"));
   } else if (view === "worker") {
-    const stack = make("div", "review-evidence");
-    renderReadCall(stack, step.assignment || step.evidence);
-    setReadStatus(stack, step.assignment ? "Queued" : "Running");
-    if (step.evidence) after(evidenceReadTime, () => setReadStatus(stack, "Complete"));
-    cards.push(stack);
+    const workers = step.workers || [{ read: step.assignment || step.evidence, receivedAt: evidenceReadTime }];
+    let received = 0;
+    for (const worker of workers) {
+      const stack = make("div", "review-evidence");
+      renderReadCall(stack, worker.read);
+      setReadStatus(stack, step.assignment ? "Queued" : "Running");
+      if (step.workers) {
+        const lane = make("section", "parallel-worker");
+        lane.append(make("h3", "worker-heading", worker.cache + " subagent"), stack);
+        cards.push(lane);
+      } else {
+        cards.push(stack);
+      }
+      if (!step.assignment) after(worker.receivedAt, () => {
+        setReadStatus(stack, "Complete");
+        if (step.workers) {
+          received += 1;
+          set("workflow-status", received + "/" + workers.length + " received");
+          renderFront(frame, scenario, false);
+          renderBackground(frame, scenario);
+        }
+      });
+    }
   } else if (view === "proof") {
     const { proposed_usd: proposed, approved_usd: approved } = step.evidence.data;
     const shares = amount => (amount / approvedOrder.limit_price) + " shares at " + money(approvedOrder.limit_price);
@@ -1348,7 +1380,7 @@ function renderInformationFlow(frame, scenario, steps, hold) {
   const packet = el("flow-packet");
   packet.textContent = label + (blocked ? " · Blocked" : "");
   packet.dataset.blocked = String(blocked);
-  const previousFlow = seeking && (hold || frame.audit || latest !== step);
+  const previousFlow = seeking && (hold || frame.audit || (latest !== step && !step.workers?.includes(latest)));
   flowStartedAt = playhead;
   drawInformationFlow(reduceMotion.matches || previousFlow ? 1 : 0);
 }
@@ -1376,7 +1408,7 @@ function drawInformationFlow(progress) {
     const start = [a.offsetLeft + ux * inset(a), a.offsetTop + uy * inset(a)];
     const end = [b.offsetLeft - ux * inset(b), b.offsetTop - uy * inset(b)];
     const reciprocal = edges.has(to + "|" + from);
-    const curve = reciprocal ? 12 : from === "Gmail" && to === "MetaGrail" ? 35 : 3;
+    const curve = reciprocal ? 12 : from === examples[flowScene].env[0] && to === "MetaGrail" ? 35 : 3;
     const control = [(start[0] + end[0]) / 2 - uy * curve, (start[1] + end[1]) / 2 + ux * curve];
     const active = step === flowSteps.at(-1);
     const blocked = step.badge === "DENY";
@@ -1422,7 +1454,12 @@ function drawInformationFlow(progress) {
 function renderLedger(frame, scenario, hold) {
   const { step } = frame;
   const recordedSteps = scenario.steps.slice(0, frame.index + (hold ? 0 : 1));
-  const records = recordedSteps.flatMap((event, index) => {
+  const events = recordedSteps.flatMap((event, index) => {
+    if (!event.workers) return [{ event, index }];
+    const elapsed = index === frame.index ? playhead - frameStarts[frameIndex] : Infinity;
+    return event.workers.filter(worker => worker.receivedAt <= elapsed).map(worker => ({ event: worker, index }));
+  });
+  const records = events.flatMap(({ event, index }) => {
     const label = event.cache || (index === 0 ? "Purpose" : {
       "Purpose updated": "Purpose update", "External content": "External input", "New request": "New request",
       "Read-only evidence": "Evidence", WHITELIST: "Read-only call", DENY: "Blocked call", ALLOW: "Action result", Complete: "Delivery"
@@ -1458,7 +1495,7 @@ function renderLedger(frame, scenario, hold) {
     }
   }
   el("cache-empty").hidden = records.length > 0;
-  renderInformationFlow(frame, scenario, recordedSteps, hold);
+  renderInformationFlow(frame, scenario, events.map(record => record.event), hold);
   const purpose = el("cache-purpose");
   purpose.hidden = hold || frame.audit || step.phase !== "Task update";
   if (!purpose.hidden) {
@@ -1666,7 +1703,8 @@ function renderWorkflow(frame, scenario, waiting = false) {
     whitelist: ["Whitelist", "Allowed"],
     reuse: ["Planner", "2 checks"],
     retry: ["Planner", "Retry verified"],
-    worker: ["Evidence subagent", step.assignment ? "Assigned" : "Read-only"],
+    worker: step.workers ? ["Evidence subagents", "In parallel"]
+      : ["Evidence subagent", step.assignment ? "Assigned" : "Read-only"],
     proof: ["Risk proof", "UNSAFE"],
     summary: ["Task complete", "Sent to background"],
     review: [waiting ? "Ready" : step.badge === "DENY" ? "Action blocked" : step.phase,
@@ -1713,9 +1751,9 @@ function renderScene(frame) {
     set("agent", scenario.agent);
   }
   const typing = renderDialogue(frame, scenario);
-  windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.tone === "deny") ? "guard" : "agent";
+  windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.workers || frame.step.tone === "deny") ? "guard" : "agent";
   const recordedAfter = frame.step.chat.some(entry => entry.executes && entry.status !== "Searching") ? toolRunTime
-    : frame.step.phase === "Evidence MCP" ? evidenceReadTime : 0;
+    : frame.step.phase === "Evidence MCP" && !frame.step.workers ? evidenceReadTime : 0;
   const toolFollowsInput = !frame.audit && frame.step.input && frame.step.chat.some(entry => entry.kind === "tool");
   renderBackground(frame, scenario, Boolean(typing || recordedAfter || toolFollowsInput));
   renderWorkflow(frame, scenario, typing || toolFollowsInput);
