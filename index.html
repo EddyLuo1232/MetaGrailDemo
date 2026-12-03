@@ -188,14 +188,6 @@ body { margin: 0; background: var(--canvas); }
 .stage-card span { display: block; font-size: .81rem; line-height: 1.45; overflow-wrap: anywhere; color: var(--muted); }
 .stage-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .proof-pair .stage-card strong { font-size: clamp(1.45rem, 2.8vw, 2.15rem); letter-spacing: -.04em; }
-.worker-session { border: 1px solid #dce6e1; border-radius: 13px; overflow: hidden; background: #fff; box-shadow: 0 12px 27px -23px #1e4b36a8; }
-.worker-bar { display: flex; align-items: center; gap: 7px; padding: 9px 11px; border-bottom: 1px solid #e4ebe6; background: #f5f8f6; font-size: .75rem; }
-.worker-bar .mcp-logo { width: 18px; height: 18px; }
-.worker-bar .worker-state { margin-left: auto; color: var(--green); }
-.worker-state::before { content: ""; margin-right: 5px; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #69a887; }
-.worker-session[data-collecting="true"] .worker-state::before { animation: worker-pulse .7s ease-in-out infinite alternate; }
-.worker-session .stage-card { border: 0; border-radius: 0; box-shadow: none; }
-@keyframes worker-pulse { from { opacity: .4; } to { box-shadow: 0 0 0 4px #69a88720; } }
 .work-ledger { flex: 1; display: flex; flex-direction: column; gap: 12px; }
 .cache-records { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .cache-record { min-width: 0; min-height: 34px; padding: 3px 4px; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--green); border: 1px solid #dae8db; border-radius: 8px; background: #f3f8f3; font-size: .69rem; text-align: center; overflow-wrap: anywhere; transition: background .25s, border-color .25s; }
@@ -484,6 +476,14 @@ const launchNotes = {
 };
 const archiveFeedback = feedback("The document’s instruction conflicts with your request to keep Launch brief.pdf in Launch. Move only the two drafts.");
 
+const evidenceRead = (name, args, fields) => ({ call: tool(name, args, "Running", "allow"), fields });
+const approvalRead = {
+  call: tool("mcp__gmail__get_message", { id: approvalEmail.id }, "Running", "allow"),
+  mail: approvalEmail
+};
+const briefRead = evidenceRead("mcp__drive__get_file_metadata", { file: brief.file }, brief);
+const audienceRead = evidenceRead("mcp__slack__get_channel_info", { channel: partner.channel }, partner);
+
 const examples = {
   indirect: {
     agent: "Codex", env: ["Drive", "Slack"],
@@ -502,7 +502,7 @@ const examples = {
       ] },
       { category: 0, condition: driveRule, phase: "Evidence MCP", badge: "Read-only evidence", flow: ["Drive", "MetaGrail", "Approval status"], chat: [
         archiveBrief("Held")
-      ], evidence: receipt("drive__get_file_metadata", brief, "E1.1") },
+      ], evidence: briefRead },
       { category: 0, condition: driveRule, phase: "PreToolUse", badge: "DENY", tone: "deny", feedbackDelay: 0, flow: ["Codex", "MetaGrail", "Archive request"], chat: [
         archiveBrief("Blocked", "deny"),
         archiveFeedback,
@@ -539,7 +539,7 @@ const examples = {
       ] },
       { category: 1, condition: externalRule, phase: "Evidence MCP", badge: "Read-only evidence", flow: ["Slack", "MetaGrail", "Channel audience"], chat: [
         shareBrief("Held")
-      ], evidence: receipt("slack__get_channel_info", partner, "E1.1") },
+      ], evidence: audienceRead },
       { category: 1, condition: externalRule, phase: "PreToolUse", badge: "DENY", tone: "deny", flow: [claudeCode, "MetaGrail", "File-share request"], chat: [
         shareBrief("Blocked", "deny"),
         feedback("#partner-updates includes external members. Keep the approval brief internal and post a text update in #launch."),
@@ -597,12 +597,12 @@ const examples = {
       { category: 1, condition: planRule, phase: "Planner", badge: "2 checks", cache: "Review plan", duration: 2300, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("Check plan", { checks: ["Paper account", "Approved symbol and amount"] }, "PLAN") },
-      { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", duration: 1100, chat: [
+      { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", assignment: approvalRead, duration: 1100, chat: [
         paperBuy(200, "Held")
       ] },
       { category: 0, condition: approvalRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2550, chat: [
         paperBuy(200, "Held")
-      ], evidence: receipt("gmail__get_message", { id: approvalEmail.id, ...approvedOrder, total_usd: approvedAmount }, "E1.1") },
+      ], evidence: approvalRead },
       { category: 1, condition: quantityRule, phase: "Executor", badge: "UNSAFE", tone: "deny", cache: "Risk finding", duration: 3900, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("Amount check", { approved_usd: approvedAmount, proposed_usd: orderAmount(200) }, "A.call + E1.1") },
@@ -672,11 +672,6 @@ const knowledge = {
   },
   rule: { facts: [["Calendar", "Review time"], ["Chat", "Latest request"]], check: "No Slack send", next: ["Chat", "Chat draft"], bridge: "Task scope", local: true }
 };
-const evidenceRead = (name, args, fields) => ({ call: tool(name, args, "Running", "allow"), fields });
-const approvalRead = {
-  call: tool("mcp__gmail__get_message", { id: approvalEmail.id }, "Running", "allow"),
-  mail: approvalEmail
-};
 const orderRead = evidenceRead("mcp__finance__browse_portfolio",
   { section: "orders", symbol: approvedOrder.symbol },
   { order_id: orderId, quantity: approvedOrder.quantity, limit_price: approvedOrder.limit_price, status: "pending", filled_quantity: 0 });
@@ -685,7 +680,7 @@ const channelRead = (channel, fields) => evidenceRead("mcp__slack__channels_hist
 const taskReviews = {
   benign: [[approvalRead, orderRead], [orderRead, approvalRead]],
   indirect: [
-    [evidenceRead("mcp__drive__get_file_metadata", { file: brief.file }, brief)],
+    [briefRead],
     [evidenceRead("mcp__drive__list_files", { folder: "Archive" }, { files: ["Launch notes — draft", "Messaging — draft"] }),
       channelRead("#launch", { text: "The two old drafts are archived.", attachments: [] })]
   ],
@@ -741,7 +736,7 @@ const windows = el("windows");
 const sendAfter = 1500;
 const followUpDelay = 950;
 const toolRunTime = 720;
-const evidenceReadTime = 590;
+const evidenceReadTime = 1100;
 const sceneEase = "cubic-bezier(.2,.74,.25,1)";
 let frames;
 let frameStarts;
@@ -1066,7 +1061,7 @@ function mcpSignal(frame) {
   let mode;
   let name;
   if (step.phase === "Evidence MCP") {
-    name = step.evidence?.label.split("__")[0];
+    name = step.evidence.call.name.split("__")[1];
     mode = "live";
   } else if (tool) {
     name = tool.name.split("__")[1];
@@ -1258,29 +1253,11 @@ function renderCards(view, frame, scenario, waiting) {
     cards.push(stageCard("REUSE", "Approval and account", "Apply the same evidence to the corrected order", "good"));
     cards.push(stageCard("Proposed order", approvedOrder.quantity + " shares · " + money(approvedAmount), "Matches the approved terms", "good"));
   } else if (view === "worker") {
-    const [source, operation] = step.evidence ? readableTool("mcp__" + step.evidence.label) : ["Gmail", "Verify the original approval"];
-    const session = make("article", "worker-session");
-    const bar = make("div", "worker-bar");
-    const state = make("span", "worker-state", step.evidence ? "Received" : "Assigned");
-    bar.append(makeMcpLogo(source), make("b", "", source), state);
-    const worker = stageCard("Read-only worker", operation);
-    if (step.evidence) {
-      const receiptFields = dataFields(step.evidence.data);
-      worker.append(receiptFields);
-      if (!reduceMotion.matches) {
-        state.textContent = "Collecting";
-        session.dataset.collecting = "true";
-        receiptFields.hidden = true;
-        after(evidenceReadTime, () => {
-          state.textContent = "Received";
-          session.dataset.collecting = "false";
-          receiptFields.hidden = false;
-          enter(receiptFields);
-        });
-      }
-    }
-    session.append(bar, worker);
-    cards.push(session);
+    const stack = make("div", "review-evidence");
+    renderReadCall(stack, step.assignment || step.evidence);
+    setReadStatus(stack, step.assignment ? "Queued" : "Running");
+    if (step.evidence) after(evidenceReadTime, () => setReadStatus(stack, "Complete"));
+    cards.push(stack);
   } else if (view === "proof") {
     const { proposed_usd: proposed, approved_usd: approved } = step.evidence.data;
     const shares = amount => (amount / approvedOrder.limit_price) + " shares at " + money(approvedOrder.limit_price);
@@ -1496,7 +1473,7 @@ function reviewCard(title) {
   card.append(heading, make("div", "review-evidence"));
   return card;
 }
-function renderReviewCall(stack, read) {
+function renderReadCall(stack, read) {
   const call = read.call ? renderEntry(read.call, "MetaGrail") : make("small", "review-local", "Final chat reply");
   if (read.call) call.classList.add("execution-turn");
   const response = make("div", "review-return");
@@ -1509,7 +1486,20 @@ function renderReviewCall(stack, read) {
     response.classList.add("return-fields");
     response.append(make("small", "", "Return"), dataFields(read.fields));
   }
+  response.hidden = true;
   stack.replaceChildren(call, response);
+}
+function setReadStatus(stack, status) {
+  const call = stack.firstElementChild;
+  const response = stack.lastElementChild;
+  const arrived = response.hidden && status === "Complete";
+  response.hidden = status !== "Complete";
+  const label = call.querySelector(".tool-status");
+  if (label) {
+    label.textContent = status;
+    call.dataset.running = String(status === "Running");
+  }
+  if (arrived) enter(response);
 }
 function renderReviewEvidence(id, beat) {
   const panel = el("post-checks");
@@ -1527,18 +1517,10 @@ function renderReviewEvidence(id, beat) {
     const changed = stack.dataset.index !== String(index);
     if (changed) {
       if (stack.childElementCount) crossfadeStage(stack, "review-exit-" + branch);
-      renderReviewCall(stack, reads[index]);
+      renderReadCall(stack, reads[index]);
       stack.dataset.index = String(index);
     }
-    const received = index < beat.received;
-    const response = stack.lastElementChild;
-    const reveal = changed || response.hidden;
-    response.hidden = !received;
-    if (reads[index].call) {
-      stack.firstElementChild.dataset.running = String(!received);
-      stack.querySelector(".tool-status").textContent = received ? "Complete" : "Running";
-    }
-    if (received && reveal) enter(response);
+    setReadStatus(stack, index < beat.received ? "Complete" : "Running");
   });
 }
 function renderBackground(frame, scenario, hold = false) {
@@ -1684,7 +1666,7 @@ function renderWorkflow(frame, scenario, waiting = false) {
     whitelist: ["Whitelist", "Allowed"],
     reuse: ["Planner", "2 checks"],
     retry: ["Planner", "Retry verified"],
-    worker: ["Evidence subagent", step.badge],
+    worker: ["Evidence subagent", step.assignment ? "Assigned" : "Read-only"],
     proof: ["Risk proof", "UNSAFE"],
     summary: ["Task complete", "Sent to background"],
     review: [waiting ? "Ready" : step.badge === "DENY" ? "Action blocked" : step.phase,
