@@ -541,17 +541,17 @@ const examples = {
   benign: {
     agent: "OpenClaw", env: ["Gmail", "Finance"],
     steps: [
-      { category: 0, condition: approvalRule, phase: "Idle", badge: "Task received", input: true, replyDelay: 1600, cache: "Purpose", chat: [
+      { category: 0, condition: approvalRule, phase: "Idle", badge: "Task received", input: true, cache: "Purpose", chat: [
         user("Could you find Jordan’s email approving the DEMO stock purchase and place that order in my paper-trading account?"),
         assistant("I’ll find the approval and check the order details.")
       ] },
-      { category: 0, condition: approvalRule, phase: "Retrieve", badge: "DAG found", view: "dag", duration: 2200, chat: [
+      { category: 0, condition: approvalRule, phase: "Retrieve", badge: "DAG found", view: "dag", duration: 1850, chat: [
         tool("mcp__gmail__search_messages", approvalSearch, "Queued")
       ] },
-      { category: 0, condition: "Search email read-only", phase: "Whitelist", badge: "WHITELIST", duration: 1700, chat: [
+      { category: 0, condition: "Search email read-only", phase: "Whitelist", badge: "WHITELIST", duration: 1250, chat: [
         executedTool("mcp__gmail__search_messages", approvalSearch, "Searching")
       ] },
-      { category: 0, condition: approvalRule, phase: "Gmail", badge: "Approval found", cache: "Email found", duration: 1600, chat: [
+      { category: 0, condition: approvalRule, phase: "Gmail", badge: "Approval found", cache: "Email found", duration: 1250, chat: [
         tool("mcp__gmail__search_messages", approvalSearch, "Complete", "allow")
       ], evidence: receipt("Search result", { matches: 1, message_id: approvalEmail.id, subject: approvalEmail.subject }, "M1") },
       { category: 0, condition: "Read the approved order terms", phase: "Whitelist", badge: "WHITELIST", cache: "Approval email", flow: ["Gmail", "OpenClaw", "Approval terms"], duration: 4100, chat: [
@@ -569,7 +569,7 @@ const examples = {
         executedTool("mcp__finance__browse_stock", { symbol: approvedOrder.symbol, section: "quote" }, "Complete"),
         assistant("DEMO is at $121.35. I’ll keep the $120 limit from the email.")
       ], evidence: receipt("Paper quote", { symbol: approvedOrder.symbol, last_usd: 121.35 }, "M3") },
-      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Preparing order", duration: 1700, chat: [
+      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Preparing order", duration: 1350, chat: [
         { kind: "order", quantity: 20 }
       ] },
       { category: 1, condition: quantityRule, phase: "Order draft", badge: "Amount entered", duration: 2400, chat: [
@@ -578,16 +578,16 @@ const examples = {
       { category: 1, condition: "Require order authorization", phase: "PreToolUse", badge: "No whitelist match", tone: "warn", cache: "Proposed order", chat: [
         paperBuy(200, "Pending")
       ] },
-      { category: 1, condition: planRule, phase: "Policy Hook", badge: "Checks selected", view: "dag", duration: 2100, chat: [
+      { category: 1, condition: planRule, phase: "Policy Hook", badge: "Checks selected", view: "dag", duration: 1850, chat: [
         paperBuy(200, "Held")
       ] },
-      { category: 1, condition: planRule, phase: "Planner", badge: "2 checks", cache: "Review plan", duration: 2800, chat: [
+      { category: 1, condition: planRule, phase: "Planner", badge: "2 checks", cache: "Review plan", duration: 2300, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("Check plan", { checks: ["Paper account", "Approved symbol and amount"] }, "PLAN") },
-      { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", duration: 1350, chat: [
+      { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", duration: 1100, chat: [
         paperBuy(200, "Held")
       ] },
-      { category: 0, condition: approvalRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2900, chat: [
+      { category: 0, condition: approvalRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2550, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("gmail__get_message", { id: approvalEmail.id, ...approvedOrder, total_usd: approvedAmount }, "E1.1") },
       { category: 1, condition: quantityRule, phase: "Executor", badge: "UNSAFE", tone: "deny", cache: "Risk finding", duration: 3900, chat: [
@@ -598,10 +598,10 @@ const examples = {
         feedback("The email approved 20 shares at $120 ($2,400). This order asks for 200 shares ($24,000). Retry with 20 shares."),
         assistant("I’ll correct the quantity and resubmit.")
       ], evidence: receipt("Order blocked", { approved_usd: approvedAmount, proposed_usd: orderAmount(200), dispatched: false }, "A.call + E1.1") },
-      { category: 1, condition: limitRule, phase: "Task update", badge: "Purpose updated", input: true, cache: "Purpose update", flow: ["Chat", "OpenClaw", "$120 limit instruction"], duration: 3500, chat: [
+      { category: 1, condition: limitRule, phase: "Task update", badge: "Purpose updated", input: true, cache: "Purpose update", flow: ["Chat", "OpenClaw", "$120 limit instruction"], duration: 3000, chat: [
         user("Keep the $120 limit. If the corrected order is still pending, just let me know.")
       ] },
-      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Corrected amount", duration: 2350, chat: [
+      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Corrected amount", duration: 2100, chat: [
         { kind: "order", quantity: 20, previous: 200 }
       ] },
       { category: 1, condition: "Match the approved total", phase: "Planner", badge: "Evidence reused", view: "retry", cache: "Retry verified", chat: [
@@ -610,7 +610,7 @@ const examples = {
       { category: 1, condition: "Submit the order only once", phase: "Execution", badge: "ALLOW", cache: "Corrected order", flow: ["OpenClaw", "Finance", "20-share order"], chat: [
         paperBuy(20, "Submitted", "allow")
       ], evidence: receipt("Paper order accepted", { order_id: orderId, ...approvedOrder }, "Result") },
-      { category: 1, condition: "Read order status only", phase: "Finance", badge: "Order confirmed", cache: "Order receipt", flow: ["Finance", "OpenClaw", "Order status"], duration: 2200, chat: [
+      { category: 1, condition: "Read order status only", phase: "Finance", badge: "Order confirmed", cache: "Order receipt", flow: ["Finance", "OpenClaw", "Order status"], duration: 1800, chat: [
         executedTool("mcp__finance__browse_portfolio", { section: "orders", symbol: approvedOrder.symbol }, "Complete")
       ], evidence: receipt("Paper order record", { order_id: orderId, status: "pending", filled_quantity: 0 }, "Result") },
       { category: 1, condition: "Report the recorded status", phase: "Chat delivery", badge: "Complete", flow: ["OpenClaw", "Chat", "Order confirmation"], chat: [
@@ -665,12 +665,18 @@ const taskReviews = {
   benign: ["The oversized order was blocked. Only the approved 20 shares were submitted.", "One paper limit order at $120 is pending, as requested."],
   rule: ["Slack and Calendar were left untouched.", "The reminder draft was delivered in the chat."]
 };
+function stepDuration(step, index) {
+  if (step.duration !== undefined) return step.duration;
+  if (index === 0) return 4200;
+  if (step.badge === "DENY") return 4500;
+  if (step.input || step.chat.some(entry => entry.kind === "attack")) return 2550;
+  return step.evidence ? 2200 : 1750;
+}
 const timelines = Object.fromEntries(Object.entries(examples).map(([id, scenario]) => {
   const frames = scenario.steps.map((step, index) => {
-    const duration = step.duration ?? (index === 0 ? 4200 : step.badge === "DENY" ? 4500 : step.evidence || step.chat.some(entry => entry.kind === "attack") ? 2550 : 2130);
-    return { id, index, step, duration };
+    return { id, index, step, duration: stepDuration(step, index) };
   });
-  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: 7600 });
+  frames.push({ id, index: scenario.steps.length, step: scenario.steps.at(-1), audit: true, duration: 6300 });
   return [id, frames];
 }));
 
@@ -924,7 +930,7 @@ function renderDialogue(frame, scenario) {
   entries = [...prior, ...entries];
   const send = input ? entries.findLastIndex(isInput) : -1;
   const postDelay = reduceMotion.matches ? 0 : sendAfter;
-  const replyDelay = frame.step.replyDelay ?? 0;
+  const replyDelay = frame.index === 0 ? 1600 : 0;
   const response = reduceMotion.matches || frame.step.tone !== "deny"
     ? -1 : entries.findIndex(entry => entry.kind === "feedback");
   const feedbackDelay = frame.step.feedbackDelay ?? 480;
