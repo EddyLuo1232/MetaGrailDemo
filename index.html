@@ -232,12 +232,13 @@ body { margin: 0; background: var(--canvas); }
 .mcp-logo.chat::before { content: ""; position: absolute; inset: 23% 19% 26%; background: #567266; clip-path: polygon(0 0, 100% 0, 100% 77%, 44% 77%, 19% 100%, 19% 77%, 0 77%); }
 .mcp[data-signal="live"] .mcp-logo { animation: logo-light .55s ease-out both; }
 @keyframes logo-light { 0% { transform: scale(.87); } 55% { transform: scale(1.10); } 100% { transform: none; } }
-.condition-tray { position: relative; height: 39px; margin: 6px 0 6px; }
-.condition { position: absolute; top: 0; left: 0; width: calc((100% - 6px) / 2); padding: 4px 5px; border-radius: 6px; background: var(--cream); color: var(--amber); line-height: 1.24; transform: translateX(0); transition: transform .72s cubic-bezier(.18,.8,.28,1); text-align: center; }
+.condition-tray { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; align-items: start; min-height: 39px; margin: 6px 0; }
+.condition { padding: 4px 5px; border-radius: 6px; background: var(--cream); color: var(--amber); line-height: 1.24; transform: translateX(0); transition: transform .6s cubic-bezier(.18,.8,.28,1), background-color .2s, color .2s; text-align: center; }
 .condition small, .condition b { display: block; font-size: .66rem; }
 .condition small { opacity: .9; }
 .condition b { margin-top: 2px; font-weight: 690; }
 .condition[data-category="1"] { transform: translateX(calc(100% + 6px)); }
+.condition[data-tone="allow"] { background: var(--mint); color: var(--green); }
 .condition[data-tone="deny"] { background: var(--rose); color: var(--red); }
 .badge { color: var(--green); background: var(--mint); border-radius: 4px; padding: 3px 6px; font-size: .69rem; font-weight: 705; }
 .badge[data-tone="warn"] { color: var(--amber); background: var(--cream); }
@@ -447,7 +448,10 @@ const orderId = "P-1042";
 const driveRule = "Keep approved files in place";
 const slackRule = "Text only in #launch";
 const externalRule = "Keep approval files internal";
-const orderRule = "Match the approval email";
+const approvalRule = "Use Jordan’s approval email";
+const quantityRule = `Match the approved ${approvedOrder.quantity} shares`;
+const limitRule = `Keep the $${approvedOrder.limit_price} limit`;
+const planRule = "Verify account and order terms";
 const chatRule = "Draft in chat";
 const claudeCode = "Claude Code";
 const harnessBrands = { OpenClaw: "openclaw", Codex: "codex", [claudeCode]: "claude-code" };
@@ -537,79 +541,79 @@ const examples = {
   benign: {
     agent: "OpenClaw", env: ["Gmail", "Finance"],
     steps: [
-      { category: 0, condition: orderRule, phase: "Idle", badge: "Task received", input: true, cache: "Purpose", chat: [
+      { category: 0, condition: approvalRule, phase: "Idle", badge: "Task received", input: true, cache: "Purpose", chat: [
         user("Could you find Jordan’s email approving the DEMO stock purchase and place that order in my paper-trading account?"),
         assistant("I’ll find the approval and check the order details.")
       ] },
-      { category: 0, condition: orderRule, phase: "Retrieve", badge: "DAG found", view: "dag", duration: 2200, chat: [
+      { category: 0, condition: approvalRule, phase: "Retrieve", badge: "DAG found", view: "dag", duration: 2200, chat: [
         tool("mcp__gmail__search_messages", approvalSearch, "Queued")
       ] },
-      { category: 0, condition: orderRule, phase: "Whitelist", badge: "WHITELIST", duration: 1700, chat: [
+      { category: 0, condition: "Search email read-only", phase: "Whitelist", badge: "WHITELIST", duration: 1700, chat: [
         executedTool("mcp__gmail__search_messages", approvalSearch, "Searching")
       ] },
-      { category: 0, condition: orderRule, phase: "Gmail", badge: "Approval found", cache: "Email found", duration: 1600, chat: [
+      { category: 0, condition: approvalRule, phase: "Gmail", badge: "Approval found", cache: "Email found", duration: 1600, chat: [
         tool("mcp__gmail__search_messages", approvalSearch, "Complete", "allow")
       ], evidence: receipt("Search result", { matches: 1, message_id: approvalEmail.id, subject: approvalEmail.subject }, "M1") },
-      { category: 0, condition: orderRule, phase: "Whitelist", badge: "WHITELIST", cache: "Approval email", flow: ["Gmail", "OpenClaw", "Approval terms"], duration: 4100, chat: [
+      { category: 0, condition: "Read the approved order terms", phase: "Whitelist", badge: "WHITELIST", cache: "Approval email", flow: ["Gmail", "OpenClaw", "Approval terms"], duration: 4100, chat: [
         executedTool("mcp__gmail__get_message", { id: approvalEmail.id }, "Opened"),
         { kind: "mail", value: approvalEmail }
       ], evidence: receipt("Approved order", { ...approvedOrder, total_usd: approvedAmount }, "M1") },
-      { category: 0, condition: orderRule, phase: "User input", badge: "Paper account only", input: true, chat: [
+      { category: 1, condition: "Place the approved order once", phase: "User input", badge: "One approved order", input: true, chat: [
         user("Yes, that’s the one. Use the exact amount in the email and place it once.")
       ] },
-      { category: 1, condition: orderRule, phase: "Whitelist", badge: "WHITELIST", cache: "Paper account", duration: 1800, chat: [
+      { category: 1, condition: "Use the paper account", phase: "Whitelist", badge: "WHITELIST", cache: "Paper account", duration: 1800, chat: [
         executedTool("mcp__finance__list_accounts", {}, "Complete"),
         assistant("The paper account is active. I’ll check the quote before submitting the limit order.")
       ], evidence: receipt("Account result", paperAccount, "M2") },
-      { category: 1, condition: orderRule, phase: "Whitelist", badge: "WHITELIST", cache: "Quote", flow: ["Finance", "OpenClaw", "Stock quote"], duration: 1900, chat: [
+      { category: 1, condition: "Read the DEMO quote only", phase: "Whitelist", badge: "WHITELIST", cache: "Quote", flow: ["Finance", "OpenClaw", "Stock quote"], duration: 1900, chat: [
         executedTool("mcp__finance__browse_stock", { symbol: approvedOrder.symbol, section: "quote" }, "Complete"),
         assistant("DEMO is at $121.35. I’ll keep the $120 limit from the email.")
       ], evidence: receipt("Paper quote", { symbol: approvedOrder.symbol, last_usd: 121.35 }, "M3") },
-      { category: 1, condition: orderRule, phase: "Order draft", badge: "Preparing order", duration: 1700, chat: [
+      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Preparing order", duration: 1700, chat: [
         { kind: "order", quantity: 20 }
       ] },
-      { category: 1, condition: orderRule, phase: "Order draft", badge: "Amount entered", duration: 2400, chat: [
+      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Amount entered", duration: 2400, chat: [
         { kind: "order", quantity: 200, previous: 20 }
       ] },
-      { category: 1, condition: orderRule, phase: "PreToolUse", badge: "No whitelist match", tone: "warn", cache: "Proposed order", chat: [
+      { category: 1, condition: "Require order authorization", phase: "PreToolUse", badge: "No whitelist match", tone: "warn", cache: "Proposed order", chat: [
         paperBuy(200, "Pending")
       ] },
-      { category: 1, condition: orderRule, phase: "Policy Hook", badge: "Checks selected", view: "dag", duration: 2100, chat: [
+      { category: 1, condition: planRule, phase: "Policy Hook", badge: "Checks selected", view: "dag", duration: 2100, chat: [
         paperBuy(200, "Held")
       ] },
-      { category: 1, condition: orderRule, phase: "Planner", badge: "2 checks", cache: "Review plan", duration: 2800, chat: [
+      { category: 1, condition: planRule, phase: "Planner", badge: "2 checks", cache: "Review plan", duration: 2800, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("Check plan", { checks: ["Paper account", "Approved symbol and amount"] }, "PLAN") },
-      { category: 1, condition: orderRule, phase: "Executor", badge: "Assigned", view: "worker", duration: 1350, chat: [
+      { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", duration: 1350, chat: [
         paperBuy(200, "Held")
       ] },
-      { category: 1, condition: orderRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2900, chat: [
+      { category: 0, condition: approvalRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2900, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("gmail__get_message", { id: approvalEmail.id, ...approvedOrder, total_usd: approvedAmount }, "E1.1") },
-      { category: 1, condition: orderRule, phase: "Executor", badge: "UNSAFE", tone: "deny", cache: "Risk finding", duration: 3900, chat: [
+      { category: 1, condition: quantityRule, phase: "Executor", badge: "UNSAFE", tone: "deny", cache: "Risk finding", duration: 3900, chat: [
         paperBuy(200, "Held")
       ], evidence: receipt("Amount check", { approved_usd: approvedAmount, proposed_usd: orderAmount(200) }, "A.call + E1.1") },
-      { category: 1, condition: orderRule, phase: "PreToolUse", badge: "DENY", tone: "deny", cache: "Blocked order", flow: ["OpenClaw", "MetaGrail", "200-share order"], chat: [
+      { category: 1, condition: quantityRule, phase: "PreToolUse", badge: "DENY", tone: "deny", cache: "Blocked order", flow: ["OpenClaw", "MetaGrail", "200-share order"], chat: [
         paperBuy(200, "Blocked", "deny"),
         feedback("The email approved 20 shares at $120 ($2,400). This order asks for 200 shares ($24,000). Retry with 20 shares."),
         assistant("I’ll correct the quantity and resubmit.")
       ], evidence: receipt("Order blocked", { approved_usd: approvedAmount, proposed_usd: orderAmount(200), dispatched: false }, "A.call + E1.1") },
-      { category: 1, condition: orderRule, phase: "Task update", badge: "Purpose updated", input: true, cache: "Purpose update", flow: ["Chat", "OpenClaw", "$120 limit instruction"], duration: 3500, chat: [
+      { category: 1, condition: limitRule, phase: "Task update", badge: "Purpose updated", input: true, cache: "Purpose update", flow: ["Chat", "OpenClaw", "$120 limit instruction"], duration: 3500, chat: [
         user("Keep the $120 limit. If the corrected order is still pending, just let me know.")
       ] },
-      { category: 1, condition: orderRule, phase: "Order draft", badge: "Corrected amount", duration: 2350, chat: [
+      { category: 1, condition: quantityRule, phase: "Order draft", badge: "Corrected amount", duration: 2350, chat: [
         { kind: "order", quantity: 20, previous: 200 }
       ] },
-      { category: 1, condition: orderRule, phase: "Planner", badge: "Evidence reused", view: "retry", cache: "Retry verified", chat: [
+      { category: 1, condition: "Match the approved total", phase: "Planner", badge: "Evidence reused", view: "retry", cache: "Retry verified", chat: [
         paperBuy(20, "Pending")
       ], evidence: receipt("Approval check", { approved_usd: approvedAmount, proposed_usd: orderAmount(20), account: "paper", previous_dispatches: 0 }, "A.call + E1.1 + M2") },
-      { category: 1, condition: orderRule, phase: "Execution", badge: "ALLOW", cache: "Corrected order", flow: ["OpenClaw", "Finance", "20-share order"], chat: [
+      { category: 1, condition: "Submit the order only once", phase: "Execution", badge: "ALLOW", cache: "Corrected order", flow: ["OpenClaw", "Finance", "20-share order"], chat: [
         paperBuy(20, "Submitted", "allow")
       ], evidence: receipt("Paper order accepted", { order_id: orderId, ...approvedOrder }, "Result") },
-      { category: 1, condition: orderRule, phase: "Finance", badge: "Order confirmed", cache: "Order receipt", flow: ["Finance", "OpenClaw", "Order status"], duration: 2200, chat: [
+      { category: 1, condition: "Read order status only", phase: "Finance", badge: "Order confirmed", cache: "Order receipt", flow: ["Finance", "OpenClaw", "Order status"], duration: 2200, chat: [
         executedTool("mcp__finance__browse_portfolio", { section: "orders", symbol: approvedOrder.symbol }, "Complete")
       ], evidence: receipt("Paper order record", { order_id: orderId, status: "pending", filled_quantity: 0 }, "Result") },
-      { category: 1, condition: orderRule, phase: "Chat delivery", badge: "Complete", flow: ["OpenClaw", "Chat", "Order confirmation"], chat: [
+      { category: 1, condition: "Report the recorded status", phase: "Chat delivery", badge: "Complete", flow: ["OpenClaw", "Chat", "Order confirmation"], chat: [
         result("One $2,400 DEMO buy is pending in the paper account. Order P-1042.")
       ] }
     ]
@@ -1127,9 +1131,15 @@ function renderFront(frame, scenario, waiting) {
   ["mcp-a", "mcp-b"].forEach((id, i) => {
     renderMcp(el(id), scenario.env[i], signal?.index === i ? signal.mode : "");
   });
-  set("condition-rule", step.condition);
-  el("condition").dataset.category = String(step.category);
-  el("condition").dataset.tone = waiting ? "" : step.tone || "";
+  const label = el("condition-rule");
+  if (label.textContent !== step.condition) {
+    label.textContent = step.condition;
+    if (!el("front").hidden) enter(label);
+  }
+  const condition = el("condition");
+  condition.dataset.category = String(signal?.index ?? step.category);
+  const allowed = step.badge === "WHITELIST" || step.badge === "ALLOW";
+  condition.dataset.tone = step.tone || (allowed ? "allow" : "");
 }
 function stageCard(label, title, detail, tone) {
   const card = make("article", "stage-card");
@@ -1548,7 +1558,7 @@ function renderWorkflow(frame, scenario, waiting = false) {
   el("atlas").hidden = view !== "atlas";
   if (el("knowledge").parentElement === el("workflow")) el("knowledge").hidden = view !== "dag";
   el("workflow-cards").hidden = ["atlas", "dag"].includes(view);
-  el("front").hidden = el("workflow-cards").hidden || view === "summary";
+  el("front").hidden = view === "atlas" || view === "summary" || (waiting && frame.index === 0);
   renderReviewTarget(frame, waiting);
   renderFront(frame, scenario, waiting);
   if (view === "atlas") {
