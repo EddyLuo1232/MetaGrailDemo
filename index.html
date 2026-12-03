@@ -541,7 +541,7 @@ const examples = {
   benign: {
     agent: "OpenClaw", env: ["Gmail", "Finance"],
     steps: [
-      { category: 0, condition: approvalRule, phase: "Idle", badge: "Task received", input: true, cache: "Purpose", chat: [
+      { category: 0, condition: approvalRule, phase: "Idle", badge: "Task received", input: true, replyDelay: 1600, cache: "Purpose", chat: [
         user("Could you find Jordan’s email approving the DEMO stock purchase and place that order in my paper-trading account?"),
         assistant("I’ll find the approval and check the order details.")
       ] },
@@ -922,8 +922,9 @@ function renderDialogue(frame, scenario) {
     .map(step => step.chat.findLast(isInput));
   if (!input) entries = entries.filter(entry => !isInput(entry));
   entries = [...prior, ...entries];
-  const send = input && !reduceMotion.matches
-    ? entries.findLastIndex(isInput) : -1;
+  const send = input ? entries.findLastIndex(isInput) : -1;
+  const postDelay = reduceMotion.matches ? 0 : sendAfter;
+  const replyDelay = frame.step.replyDelay ?? 0;
   const response = reduceMotion.matches || frame.step.tone !== "deny"
     ? -1 : entries.findIndex(entry => entry.kind === "feedback");
   const feedbackDelay = frame.step.feedbackDelay ?? 480;
@@ -933,8 +934,19 @@ function renderDialogue(frame, scenario) {
   const items = entries.map((entry, i) => {
     const previous = conversationItems.get(entry);
     const item = previous || renderEntry(entry, scenario.agent);
-    item.hidden = (send >= 0 && i >= send) || (delayedResponse >= 0 && i >= delayedResponse) || (execution >= 0 && i > execution);
-    if (!previous && !item.hidden && i >= prior.length) enter(item, (i - prior.length) * 45);
+    const followsInput = send >= 0 && i >= send;
+    const delay = followsInput ? postDelay + (i > send ? replyDelay : 0) : 0;
+    item.hidden = delay > 0 || (delayedResponse >= 0 && i >= delayedResponse) || (execution >= 0 && i > execution);
+    if (delay > 0) {
+      after(delay, () => {
+        if (i === send) composer.hidden = true;
+        item.hidden = false;
+        enter(item, (i - send) * 95);
+        follow();
+      });
+    } else if (!previous && !item.hidden && i >= prior.length) {
+      enter(item, (i - prior.length) * 45);
+    }
     nextItems.set(entry, item);
     return item;
   });
@@ -963,7 +975,7 @@ function renderDialogue(frame, scenario) {
       });
     }
   }
-  if (send < 0) return false;
+  if (send < 0 || postDelay === 0) return false;
   const entry = entries[send];
   composer.dataset.kind = entry.kind;
   composer.hidden = false;
@@ -971,14 +983,6 @@ function renderDialogue(frame, scenario) {
   composer.querySelector(".pointer").replaceWith(make("span", "pointer"));
   draftCharacters = Array.from(entry.text);
   set("draft", "");
-  after(sendAfter, () => {
-    composer.hidden = true;
-    items.slice(send).forEach((item, i) => {
-      item.hidden = false;
-      enter(item, i * 95);
-    });
-    follow();
-  });
   return true;
 }
 function mcpSignal(frame) {
