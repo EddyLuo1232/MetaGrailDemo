@@ -34,6 +34,10 @@ body { margin: 0; background: var(--canvas); }
 .scene-picker button:hover { color: var(--ink); }
 .scene-picker button[aria-pressed="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px #252d281a; }
 .scene-picker button:focus-visible { outline: 2px solid var(--green); outline-offset: -1px; }
+.scene-progress { justify-self: center; width: min(100%, 840px); height: 4px; margin-top: 14px; overflow: hidden; border: 0; border-radius: 999px; appearance: none; background: #dee6e0; accent-color: #4c8667; }
+.scene-progress::-webkit-progress-bar { background: #dee6e0; }
+.scene-progress::-webkit-progress-value { background: #4c8667; border-radius: 999px; }
+.scene-progress::-moz-progress-bar { background: #4c8667; border-radius: 999px; }
 .windows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr) minmax(0, .91fr); gap: 14px; align-items: stretch; position: relative; }
 .handoff, .cache-link { position: absolute; top: 124px; left: calc(33.56% - 5px); z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #9b7543; box-shadow: 0 0 10px #ceb987; pointer-events: none; opacity: 0; }
 .cache-link { left: calc(69.46% - 1px); background: #5eac77; box-shadow: 0 0 10px #8fcba1; }
@@ -396,6 +400,7 @@ body { margin: 0; background: var(--canvas); }
       </div>
     </section>
   </div>
+  <progress class="scene-progress" id="scene-progress" value="0" max="1" aria-label="Scene playback progress"></progress>
 </main>
 <script>
 "use strict";
@@ -649,12 +654,14 @@ const logos = {"gmail":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACA
 const el = id => document.getElementById(id);
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const sceneButtons = [...el("scenes").querySelectorAll("button")];
+const sceneProgress = el("scene-progress");
 const sendAfter = 840;
 const toolRunTime = 720;
 const evidenceReadTime = 590;
 const sceneEase = "cubic-bezier(.2,.74,.25,1)";
 let frames;
 let frameIndex = 0;
+let elapsedSceneTime = 0;
 let animation;
 let startedAt = 0;
 let token = 0;
@@ -1627,11 +1634,14 @@ addEventListener("resize", () => {
 function tick(time) {
   let frame = frames[frameIndex];
   if (time - startedAt >= frame.duration && frameIndex < frames.length - 1) {
+    elapsedSceneTime += frame.duration;
     frame = frames[++frameIndex];
     renderScene(frame, time);
   }
   const scenario = examples[frame.id];
-  const progress = Math.min(1, (time - startedAt) / frame.duration);
+  const elapsed = Math.max(0, Math.min(frame.duration, time - startedAt));
+  const progress = elapsed / frame.duration;
+  sceneProgress.value = elapsedSceneTime + elapsed;
   if (frame.audit) {
     const phase = progress >= .93 ? 4 : progress >= .55 ? 3 : progress >= .37 ? 2 : progress >= .18 ? 1 : 0;
     if (phase !== auditPhase) {
@@ -1656,6 +1666,9 @@ function playScene(id) {
   for (const button of sceneButtons) button.setAttribute("aria-pressed", String(button.dataset.scene === id));
   frames = timelines[id];
   frameIndex = 0;
+  elapsedSceneTime = 0;
+  sceneProgress.max = frames.reduce((duration, frame) => duration + frame.duration, 0);
+  sceneProgress.value = 0;
   renderScene(frames[0], performance.now());
   animation = requestAnimationFrame(tick);
 }
