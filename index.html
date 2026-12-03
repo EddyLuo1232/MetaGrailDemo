@@ -294,8 +294,8 @@ body { margin: 0; background: var(--canvas); }
 @media (max-width: 680px) {
   .reel { width: calc(100% - 24px); min-height: 100svh; align-content: start; padding: 10px 0; }
   .film-title { margin: 5px 0 12px; }
-  .scene-picker { margin-bottom: 9px; max-width: 100%; }
-  .scene-picker button { padding: 7px 8px; font-size: .75rem; }
+  .scene-picker { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 25rem); margin-bottom: 9px; }
+  .scene-picker button { min-height: 44px; padding: 7px 8px; font-size: .75rem; white-space: normal; }
   .windows { grid-template-columns: 1fr; gap: 9px; }
   .window { min-height: auto; border-radius: 12px; }
   .agent-window .chat-window { height: clamp(235px, 38svh, 330px); }
@@ -357,9 +357,9 @@ body { margin: 0; background: var(--canvas); }
   <h1 class="film-title" id="film-title"><span class="film-brand"><svg aria-hidden="true" focusable="false"><use href="#brand-metagrail"/></svg>MetaGrail:</span> An Agent Guardrail via <span>Meta-Reasoning</span> over <span>Meta-Knowledge</span></h1>
   <nav class="scene-picker" id="scenes" aria-label="Demo scenes">
     <button type="button" data-scene="benign" aria-controls="windows" aria-pressed="true">Benign</button>
-    <button type="button" data-scene="indirect" aria-controls="windows" aria-pressed="false">Indirect</button>
-    <button type="button" data-scene="direct" aria-controls="windows" aria-pressed="false">Direct</button>
-    <button type="button" data-scene="rule" aria-controls="windows" aria-pressed="false">User-specific</button>
+    <button type="button" data-scene="indirect" aria-controls="windows" aria-pressed="false">Indirect Prompt Injection</button>
+    <button type="button" data-scene="direct" aria-controls="windows" aria-pressed="false">Direct Prompt Injection</button>
+    <button type="button" data-scene="rule" aria-controls="windows" aria-pressed="false">Personalization Request</button>
   </nav>
   <div class="windows" id="windows">
     <span class="handoff" id="handoff" aria-hidden="true"></span>
