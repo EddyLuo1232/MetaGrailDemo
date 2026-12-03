@@ -49,10 +49,12 @@ body { margin: 0; background: var(--canvas); }
 .app-symbol { width: 25px; height: 25px; display: grid; place-items: center; border-radius: 8px; background: #252d28; color: white; font-family: var(--mono); font-weight: 650; font-size: .71rem; flex: none; }
 .app-symbol.openclaw, .avatar.openclaw { background: #f9eeec; }
 .app-symbol.claude-code, .avatar.claude-code { background: #faefe9; }
+.app-symbol.codex, .avatar.codex { background: #eef0ef; }
 .app-symbol.metagrail, .avatar.metagrail { background: transparent; }
 .app-symbol svg, .avatar svg { display: block; width: 100%; height: 100%; }
 .app-symbol.openclaw svg, .avatar.openclaw svg { width: 82%; height: 82%; }
 .app-symbol.claude-code svg, .avatar.claude-code svg { width: 81%; height: 81%; }
+.app-symbol.codex svg, .avatar.codex svg { width: 81%; height: 81%; }
 .chapter { color: var(--muted); font-size: .8rem; line-height: 1.4; }
 .chat-window { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dialogue { padding: 23px 19px; display: grid; align-content: start; gap: 12px; flex: 1; min-width: 0; }
@@ -78,10 +80,10 @@ body { margin: 0; background: var(--canvas); }
 .tool-name { display: flex; align-items: center; gap: 5px; font-size: .78rem; font-weight: 680; }
 .tool-name .mcp-logo { width: 16px; height: 16px; }
 .tool-status { color: var(--muted); font-size: .68rem; font-weight: 670; white-space: nowrap; }
-.openclaw-turn { max-width: 100%; }
-.openclaw-turn .tool-line, .openclaw-turn .work-card { margin-left: 0; border-radius: 5px 13px 13px; }
-.openclaw-turn .work-card { flex: 1; }
-.openclaw-turn .tool-speaker { display: block; margin-bottom: 5px; color: var(--muted); font-size: .73rem; font-weight: 650; }
+.harness-turn { max-width: 100%; }
+.harness-turn .tool-line, .harness-turn .work-card { margin-left: 0; border-radius: 5px 13px 13px; }
+.harness-turn .work-card { flex: 1; }
+.harness-turn .tool-speaker { display: block; margin-bottom: 5px; color: var(--muted); font-size: .73rem; font-weight: 650; }
 .execution-turn[data-running="true"] .tool-status { color: var(--green); }
 .execution-turn[data-running="true"] .tool-status::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #59a277; animation: execution-pulse .75s ease-in-out infinite alternate; }
 @keyframes execution-pulse { from { opacity: .48; } to { box-shadow: 0 0 0 3px #59a27724; } }
@@ -305,6 +307,9 @@ body { margin: 0; background: var(--canvas); }
     <circle cx="45" cy="35" r="6" fill="#050810"/><circle cx="75" cy="35" r="6" fill="#050810"/>
     <circle cx="46" cy="34" r="2.5" fill="#00e5cc"/><circle cx="76" cy="34" r="2.5" fill="#00e5cc"/>
   </symbol>
+  <symbol id="brand-codex" viewBox="0 0 24 24">
+    <path d="M8.086.457a6.105 6.105 0 013.046-.415c1.333.153 2.521.72 3.564 1.7a.117.117 0 00.107.029c1.408-.346 2.762-.224 4.061.366l.063.03.154.076c1.357.703 2.33 1.77 2.918 3.198.278.679.418 1.388.421 2.126a5.655 5.655 0 01-.18 1.631.167.167 0 00.04.155 5.982 5.982 0 011.578 2.891c.385 1.901-.01 3.615-1.183 5.14l-.182.22a6.063 6.063 0 01-2.934 1.851.162.162 0 00-.108.102c-.255.736-.511 1.364-.987 1.992-1.199 1.582-2.962 2.462-4.948 2.451-1.583-.008-2.986-.587-4.21-1.736a.145.145 0 00-.14-.032c-.518.167-1.04.191-1.604.185a5.924 5.924 0 01-2.595-.622 6.058 6.058 0 01-2.146-1.781c-.203-.269-.404-.522-.551-.821a7.74 7.74 0 01-.495-1.283 6.11 6.11 0 01-.017-3.064.166.166 0 00.008-.074.115.115 0 00-.037-.064 5.958 5.958 0 01-1.38-2.202 5.196 5.196 0 01-.333-1.589 6.915 6.915 0 01.188-2.132c.45-1.484 1.309-2.648 2.577-3.493.282-.188.55-.334.802-.438.286-.12.573-.22.861-.304a.129.129 0 00.087-.087A6.016 6.016 0 015.635 2.31C6.315 1.464 7.132.846 8.086.457zm-.804 7.85a.848.848 0 00-1.473.842l1.694 2.965-1.688 2.848a.849.849 0 001.46.864l1.94-3.272a.849.849 0 00.007-.854l-1.94-3.393zm5.446 6.24a.849.849 0 000 1.695h4.848a.849.849 0 000-1.696h-4.848z" fill="#222524" fill-rule="evenodd"/>
+  </symbol>
   <symbol id="brand-claude-code" viewBox="0 0 24 24">
     <path d="M20.998 10.949H24v3.102h-3v3.028h-1.487V20H18v-2.921h-1.487V20H15v-2.921H9V20H7.488v-2.921H6V20H4.487v-2.921H3V14.05H0V10.95h3V5h17.998v5.949zM6 10.949h1.488V8.102H6v2.847zm10.51 0H18V8.102h-1.49v2.847z" fill="#D97757" fill-rule="evenodd"/>
   </symbol>
@@ -415,7 +420,7 @@ const externalRule = "Keep approval files internal";
 const orderRule = "Match the approval email";
 const chatRule = "Draft in chat";
 const claudeCode = "Claude Code";
-const harnessBrands = { OpenClaw: "openclaw", [claudeCode]: "claude-code" };
+const harnessBrands = { OpenClaw: "openclaw", Codex: "codex", [claudeCode]: "claude-code" };
 const archiveBrief = (status, tone) => tool("mcp__drive__move_file", { file: brief.file, to: "Archive" }, status, tone);
 const shareBrief = (status, tone) => tool("mcp__slack__share_file", { file: "Launch approval.pdf", channel: partner.channel }, status, tone);
 const paperBuy = (quantity, status, tone) => {
@@ -670,12 +675,13 @@ function makeBrandIcon(name) {
   icon.append(mark);
   return icon;
 }
-function openClawTurn(card) {
-  const row = make("div", "turn openclaw-turn");
-  const avatar = make("span", "avatar openclaw");
+function harnessTurn(card, agentName) {
+  const brand = harnessBrands[agentName];
+  const row = make("div", "turn harness-turn");
+  const avatar = make("span", "avatar " + brand);
   avatar.setAttribute("aria-hidden", "true");
-  avatar.append(makeBrandIcon("openclaw"));
-  card.prepend(make("small", "tool-speaker", "OpenClaw"));
+  avatar.append(makeBrandIcon(brand));
+  card.prepend(make("small", "tool-speaker", agentName));
   row.append(avatar, card);
   return row;
 }
@@ -727,10 +733,8 @@ function renderEntry(entry, agentName) {
     heading.append(label, status);
     tile.append(heading);
     if (Object.keys(entry.args).length) tile.append(dataFields(entry.args));
-    if (agentName !== "OpenClaw") return tile;
-
-    const bubble = openClawTurn(tile);
-    if (entry.tone !== "allow") return bubble;
+    const bubble = harnessTurn(tile, agentName);
+    if (entry.tone !== "allow" || agentName !== "OpenClaw") return bubble;
     bubble.classList.add("execution-turn");
     bubble.dataset.running = String(Boolean(entry.executes));
     if (entry.executes && entry.status !== "Searching") {
@@ -799,19 +803,19 @@ function renderEntry(entry, agentName) {
       }, 440);
     }
     card.append(heading, fields);
-    return agentName === "OpenClaw" ? openClawTurn(card) : card;
+    return harnessTurn(card, agentName);
   }
   const row = make("div", "turn");
   row.dataset.kind = entry.kind;
   if (entry.kind !== "user") {
     const avatar = make("span", "avatar");
     avatar.setAttribute("aria-hidden", "true");
-    const brand = entry.kind === "feedback" ? "metagrail" : entry.kind === "agent" ? harnessBrands[agentName] : "";
+    const brand = entry.kind === "feedback" ? "metagrail" : entry.kind === "attack" ? "" : harnessBrands[agentName];
     if (brand) {
       avatar.classList.add(brand);
       avatar.append(makeBrandIcon(brand));
     } else {
-      avatar.textContent = { agent: agentName[0], attack: "!", result: "✓" }[entry.kind];
+      avatar.textContent = "!";
     }
     row.append(avatar);
   }
@@ -1158,7 +1162,7 @@ function flowEndpoint(name, position) {
   const brand = name === "MetaGrail" ? "metagrail" : harnessBrands[name];
   if (brand) {
     endpoint.append(makeBrandIcon(brand));
-  } else if (name !== "Codex") {
+  } else {
     endpoint.append(makeMcpLogo(name));
   }
   endpoint.append(make("span", "", name));
