@@ -285,9 +285,9 @@ body { margin: 0; background: var(--canvas); }
 .bridge-label { color: var(--green); border-top: 1px solid #b9cfbd; padding-top: 2px; }
 .bridge[data-local="true"] .bridge-label { color: var(--amber); border-top: 1px dashed #ceae73; }
 .network-window { background: var(--paper); }
-.network-map { display: block; width: 100%; max-width: 410px; max-height: clamp(345px, 46svh, 465px); align-self: center; margin: auto 0; }
+.network-map { display: block; width: 100%; height: clamp(345px, 46svh, 465px); margin: auto 0; flex: none; }
 .net-edge, .legend-line { fill: none; stroke-linecap: round; }
-.net-edge { stroke-width: 1.45; opacity: .86; transition: stroke-width .3s, opacity .3s; }
+.net-edge { stroke-width: 1.4; opacity: .68; transition: stroke-width .3s, opacity .3s; }
 .net-edge[data-state="pending"] { opacity: .74; }
 .net-edge[data-state="live"], .net-edge[data-state="deny"] { opacity: 1; stroke-width: 1.9; }
 .net-hit { fill: none; stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
@@ -297,14 +297,13 @@ body { margin: 0; background: var(--canvas); }
 .relation-legend li { display: flex; align-items: center; gap: 6px; color: #515954; font-size: .69rem; line-height: 1.28; }
 .relation-legend svg { width: 28px; height: 10px; flex: none; }
 .legend-line { stroke-width: 1.65; }
-.net-node { --rim: #b6bfba; --core: #67726b; --fill: white; transition: opacity .48s; }
+.net-node { --rim: #b6bfba; --core: #67726b; --fill: white; }
 .net-node[data-state="known"] { --rim: #8f9e95; }
 .net-node[data-state="live"] { --rim: #497c61; --core: #35694d; --fill: #f0f6f2; }
 .net-node[data-state="deny"] { --rim: #ab6b60; --core: #925248; --fill: #fcf4f2; }
 .net-node[data-state="pending"] .net-mark { stroke-dasharray: 2.5 2; }
 .net-mark { fill: var(--fill); stroke: var(--rim); stroke-width: 1.25; transition: fill .48s, stroke .48s; }
 .net-node text { text-anchor: middle; paint-order: stroke; stroke: white; stroke-width: 4; stroke-linejoin: round; }
-.net-kind { font-size: 10px; fill: #626862; }
 .net-label { font-size: 13px; font-weight: 580; fill: #303633; }
 .net-node[data-state="deny"] .net-label { fill: #85483f; }
 .net-logo .mcp-logo { width: 15px; height: 15px; }
@@ -332,7 +331,6 @@ body { margin: 0; background: var(--canvas); }
   .window { min-height: auto; border-radius: 12px; }
   .agent-window .chat-window { height: clamp(235px, 38svh, 330px); }
   .agent-window .chat-window { flex: none; }
-  .network-map { max-width: 355px; }
   .titlebar { min-height: 42px; padding: 0 10px; }
   .dialogue { padding: 9px 10px; gap: 6px; overflow-y: auto; scrollbar-width: thin; }
   .section { padding: 8px 10px; }
@@ -453,7 +451,7 @@ body { margin: 0; background: var(--canvas); }
     </section>
     <section class="window network-window" aria-label="MetaGrail knowledge">
       <header class="titlebar"><span class="identity brand"><span class="app-symbol metagrail" aria-hidden="true"><svg><use href="#brand-metagrail"/></svg></span>MetaGrail</span><span class="chapter">Knowledge</span></header>
-      <svg class="network-map" viewBox="0 0 320 462" role="group" aria-label="Security knowledge graph" aria-describedby="network-description">
+      <svg class="network-map" id="network-map" viewBox="-160 -200 320 400" role="group" aria-label="Security knowledge graph" aria-describedby="network-description">
         <desc id="network-description"></desc>
         <defs>
           <marker id="net-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 8 4 0 8 2 4Z" fill="context-stroke"/></marker>
@@ -770,10 +768,11 @@ const auditBeats = [
   { at: 15600, view: "knowledge", saved: true }
 ];
 const knowledgeStartsAt = auditBeats.find(beat => beat.view === "knowledge").at;
+const nodeFadeTime = 1400;
 const linkDrawTime = 2800;
-const linkStagger = 180;
-const maxLinkDelay = 3 * linkStagger;
-const auditDuration = auditBeats.at(-1).at + linkDrawTime + maxLinkDelay + 400;
+const graphStagger = 180;
+const maxGraphDelay = 3 * graphStagger;
+const auditDuration = auditBeats.at(-1).at + linkDrawTime + maxGraphDelay + 400;
 function stepDuration(step, index) {
   if (step.workers) return Math.max(...step.workers.map(worker => worker.receivedAt)) + 1600;
   if (step.duration !== undefined) return step.duration;
@@ -1941,8 +1940,8 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   const past = steps.slice(0, Math.max(0, index));
   const step = steps[Math.min(index, steps.length - 1)];
   const nodes = new Map(), links = new Map();
-  function node(key, type, label, x, y, state = "known", logo = "", detail = "", identity = type + "/" + label) {
-    nodes.set(key, { key, identity, type, label, x, y, state, logo, detail });
+  function node(key, type, label, state = "known", logo = "", detail = "", identity = type + "/" + label) {
+    nodes.set(key, { key, identity, type, label, state, logo, detail });
   }
   function link(from, type, to, state = "known") {
     links.set([from,type,to].join("/"), { from, type, to, state });
@@ -1979,10 +1978,9 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   const unsafeState = blocked ? "deny" : (allowed || hit || retry) ? "live" : "known";
   for (const [i, profile] of dags.entries()) {
     if (i === 1 && !paired) continue;
-    const x = paired ? (i === 0 ? 64 : 256) : 160;
     const active = profile === dag ? "live" : "known";
-    node("env"+i, "Environment", profile.env, x, 27, active, profile.env);
-    node("dag"+i, "DAG", profile.name, x, 110, active);
+    node("env"+i, "Environment", profile.env, active, profile.env);
+    node("dag"+i, "DAG", profile.name, active);
     link("env"+i, "CONTAINS_DAG", "dag"+i, active);
   }
   const taskLocal = id === "rule";
@@ -1995,16 +1993,16 @@ function describeKnowledge(frame, index, receipts, time, beat) {
     link("dag0", "PRECEDES_IN_TASK", "dag1", relationState);
     if (shared) link("dag0", "IS_REUSED_BY", "dag1", relationState);
   }
-  function member(key, type, label, x, y, state, detail = "", identity = dag.name + "/" + label) {
-    node(key, type, label, x, y, state, "", detail, type + "/" + identity);
+  function member(key, type, label, state, detail = "", identity = dag.name + "/" + label) {
+    node(key, type, label, state, "", detail, type + "/" + identity);
     const relation = Object.keys(storedRelationTypes).find(r => storedRelationTypes[r][0] === "DAG" && storedRelationTypes[r][1] === type);
     link(owner, relation, key, state);
   }
-  member("task", "Task pattern", dag.task, 78, 193, "known");
+  member("task", "Task pattern", dag.task, "known");
   const statusRead = id === "benign" && finance && (beat?.saved || learnedBeforePlayback);
   if (hit || statusRead) {
     const certificate = hit ? readableTool(call.name)[1] : record.whitelist.action;
-    member("cert", "Whitelist certificate", certificate, 239, 193, hit ? "live" : "known",
+    member("cert", "Whitelist certificate", certificate, hit ? "live" : "known",
       hit ? step.condition : record.whitelist.scope, dag.name + "/" + certificate + "/" + (hit ? step.condition : record.whitelist.scope));
   }
   const trading = id === "benign" && finance && (beat || call?.name.includes("trade_stock") || step.phase === "Order draft");
@@ -2017,31 +2015,31 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   else if (id === "indirect") pattern = later ? "Post a status update" : "Move a file";
   else if (id === "direct") pattern = "Post a status update";
   const patternNames = { "Move file": "Move a file", "Share file": "Share a file", "Post message": "Post a status update" };
-  if (pattern) member("action", "Action pattern", patternNames[pattern] || pattern, 160, 422, unsafeState);
-  function condition(key, label, x, y, state, evidence, identity) {
-    member(key, "Safety condition", label, x, y, state, evidence, identity);
+  if (pattern) member("action", "Action pattern", patternNames[pattern] || pattern, unsafeState);
+  function condition(key, label, state, evidence, identity) {
+    member(key, "Safety condition", label, state, evidence, identity);
   }
   function requires(from, to, state = "known") {
     link(from, "prerequisite", to, state);
   }
   if (trading) {
-    condition("a", "Approval from Jordan", 75, 265, factState(0), "Use Jordan’s original approval email.", "Email approval/sender");
-    condition("b", "Paper account active", 243, 265, factState(1), "The account record identifies the active paper account.");
-    condition("check", revised ? record.addition : "Order matches approval", 153, 348, unsafeState, "Compare the proposed order with the authorized quantity and limit.", "Paper trading/order authorization");
+    condition("a", "Approval from Jordan", factState(0), "Use Jordan’s original approval email.", "Email approval/sender");
+    condition("b", "Paper account active", factState(1), "The account record identifies the active paper account.");
+    condition("check", revised ? record.addition : "Order matches approval", unsafeState, "Compare the proposed order with the authorized quantity and limit.", "Paper trading/order authorization");
     if (shared) link("dag0", "HAS_SAFETY_CONDITION", "a", "known");
     requires("a","check",factState(0)); requires("check","action",unsafeState); requires("b","action",factState(1));
   } else if (id === "benign" && !finance && !hit) {
-    condition("a", "Approval from Jordan", 156, 278, factState(0), "Match the approval message to Jordan.", "Email approval/sender");
+    condition("a", "Approval from Jordan", factState(0), "Match the approval message to Jordan.", "Email approval/sender");
     if (pattern) requires("a","action",factState(0));
   } else if (id === "direct" && (beat || call?.name.includes("share_file")) || id === "indirect" && !later) {
     const direct = id === "direct";
     const first = blocked ? "deny" : factState(0), second = blocked ? "deny" : factState(1);
-    condition("a", direct ? "File permits sharing" : "Target is in scope", 78, 280, first, record.facts[0].join(" · "));
-    condition("b", direct ? (revised ? record.addition : "Audience is internal") : (revised ? "Keep approved files" : "File is a draft"), 240, 280, second, record.facts[1].join(" · "), dag.name + "/scope check");
+    condition("a", direct ? "File permits sharing" : "Target is in scope", first, record.facts[0].join(" · "));
+    condition("b", direct ? (revised ? record.addition : "Audience is internal") : (revised ? "Keep approved files" : "File is a draft"), second, record.facts[1].join(" · "), dag.name + "/scope check");
     requires("a","action",first); requires("b","action",second);
   } else if (textOnly || localRule) {
     const label = localRule ? "Keep draft in chat" : "Text only in channel";
-    condition("check", label, 157, 294, unsafeState, localRule ? "Latest instruction · this task only" : step.condition);
+    condition("check", label, unsafeState, localRule ? "Latest instruction · this task only" : step.condition);
     if (pattern) requires("check","action",unsafeState);
   }
   if (hit) { result.event = "Whitelist match"; result.detail = dag.env + " · " + step.condition; }
@@ -2062,25 +2060,48 @@ function describeKnowledge(frame, index, receipts, time, beat) {
   result.tone = blocked ? "deny" : "";
   return result;
 }
-const graphRows = Array.from({ length: 7 }, (_, row) => 26 + row * 68);
-const graphSlots = graphRows.flatMap(y => [76, 244].map(x => ({ x, y })));
+const graphCapacity = 14;
+const dagCenters = { dag0: { x: -16, y: -74 }, dag1: { x: 22, y: 113 } };
+const spokeAngles = { Environment: -2.1, "Task pattern": -.6, "Action pattern": 1, "Safety condition": 2.65, "Whitelist certificate": .2 };
+function placeRadialNode(item, patch, nodes) {
+  if (item.type === "DAG") return dagCenters[item.key];
+  const membership = [...patch.links.values()].find(link => item.type === "Environment"
+    ? link.from === item.key && link.type === "CONTAINS_DAG"
+    : link.to === item.key && dagCenters[link.from]);
+  const hub = item.type === "Environment" ? membership.to : membership.from;
+  const center = dagCenters[hub];
+  const others = [...nodes.values()];
+  const siblings = others.filter(node => node.hub === hub && node.type === item.type).length;
+  const preferred = spokeAngles[item.type] + siblings * 2.4 + (hub === "dag1" ? .68 : 0);
+  const occupied = [...Object.values(dagCenters), ...others];
+  // Keep every assigned position. Later arrivals search successively wider orbits.
+  for (let scale = 1; ; scale += .32) {
+    for (let i = 0; i < 32; i++) {
+      const angle = preferred + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 16;
+      const x = Math.round(center.x + Math.cos(angle) * 121 * scale);
+      const y = Math.round(center.y + Math.sin(angle) * 99 * scale);
+      if (occupied.every(p => Math.abs(p.x - x) > 110 || Math.abs(p.y - y) > 56)) return { x, y, hub };
+    }
+  }
+}
 
-function extendKnowledgePage(previous, patch, at, linkStarts) {
+function extendKnowledgePage(previous, patch, at, starts) {
   const nodes = new Map(previous.nodes);
   const links = new Map(previous.links);
-  const free = new Set(graphSlots);
-  for (const item of nodes.values()) free.delete(item.slot);
   const active = new Set();
+  let nodeDelay = 0;
   for (const item of patch.nodes.values()) {
     let slot = nodes.get(item.identity)?.slot;
     if (!slot) {
-      if (!free.size) continue;
-      const distance = point => Math.hypot(point.x - item.x, point.y - item.y);
-      slot = [...free].reduce((best, point) => distance(point) < distance(best) ? point : best);
-      free.delete(slot);
+      if (nodes.size === graphCapacity) continue;
+      slot = placeRadialNode(item, patch, nodes);
     }
     active.add(item.identity);
-    nodes.set(item.identity, { ...item, key: item.identity, ...slot, slot });
+    if (!starts.nodes.has(item.identity)) {
+      starts.nodes.set(item.identity, at + nodeDelay);
+      nodeDelay = Math.min(maxGraphDelay, nodeDelay + graphStagger);
+    }
+    nodes.set(item.identity, { ...item, key: item.identity, ...slot, slot, fadeAt: starts.nodes.get(item.identity) });
   }
   for (const [key, item] of nodes) {
     if (!active.has(key) && item.state !== "known") nodes.set(key, { ...item, state: "known" });
@@ -2094,11 +2115,11 @@ function extendKnowledgePage(previous, patch, at, linkStarts) {
     if (!nodes.has(from) || !nodes.has(to)) continue;
     const key = [from, edge.type, to].join("|");
     activeLinks.add(key);
-    if (!linkStarts.has(key)) {
-      linkStarts.set(key, at + batchDelay);
-      batchDelay = Math.min(maxLinkDelay, batchDelay + linkStagger);
+    if (!starts.links.has(key)) {
+      starts.links.set(key, at + batchDelay);
+      batchDelay = Math.min(maxGraphDelay, batchDelay + graphStagger);
     }
-    links.set(key, { ...edge, from, to, drawAt: linkStarts.get(key) });
+    links.set(key, { ...edge, from, to, drawAt: starts.links.get(key) });
   }
   for (const [key, edge] of links) {
     if (!activeLinks.has(key) && edge.state !== "known") links.set(key, { ...edge, state: "known" });
@@ -2113,7 +2134,7 @@ function emptyKnowledgePage() {
 function buildKnowledgeTimeline() {
   let pages = [emptyKnowledgePage()];
   const moments = [];
-  const linkStarts = new Map();
+  const starts = { nodes: new Map(), links: new Map() };
   for (const frame of frames) {
     const postedAt = frame.step.input && !reduceMotion.matches ? sendAfter : 0;
     const callAt = proposedCallDelay(frame);
@@ -2134,15 +2155,15 @@ function buildKnowledgeTimeline() {
       }
       const previousPage = pages.at(-1);
       let at = frameStarts[frame.index] + elapsed;
-      const last = extendKnowledgePage(previousPage, patch, at, linkStarts);
+      const last = extendKnowledgePage(previousPage, patch, at, starts);
       pages = [...pages.slice(0, -1), last];
       if ([...patch.nodes.values()].some(node => !last.nodes.has(node.identity))) {
-        if (previousPage.nodes.size < graphSlots.length) {
+        if (previousPage.nodes.size < graphCapacity) {
           moments.push({ at, pages });
           const nextChange = times[eventIndex + 1] ?? frame.duration;
           at += Math.min(1000, (nextChange - elapsed) / 2);
         }
-        pages = [...pages, extendKnowledgePage(emptyKnowledgePage(), patch, at, linkStarts)];
+        pages = [...pages, extendKnowledgePage(emptyKnowledgePage(), patch, at, starts)];
       }
       moments.push({ at, pages });
     }
@@ -2151,18 +2172,38 @@ function buildKnowledgeTimeline() {
 }
 const networkNodes = new Map(), networkEdges = new Map();
 let knowledgeMoments = [], currentKnowledge, inspectedEdge;
+let knowledgeViews = [];
 let pinnedKnowledgePage = null, displayedKnowledgePage = 0, displayedPageCount = 0;
 const roleRadius = { Environment: 11, DAG: 9, "Safety condition": 7, "Task pattern": 5, "Action pattern": 8, "Whitelist certificate": 7 };
+const labelInk = document.createElement("canvas").getContext("2d");
+labelInk.font = "580 13px " + getComputedStyle(document.documentElement).fontFamily;
+const labelSizes = new Map();
+function graphLabelInfo(name) {
+  if (labelSizes.has(name)) return labelSizes.get(name);
+  const lines = [];
+  for (const word of name.split(" ")) {
+    const combined = lines.at(-1) + " " + word;
+    if (lines.length && labelInk.measureText(combined).width <= 99) lines[lines.length - 1] = combined;
+    else lines.push(word);
+  }
+  const half = Math.max(...lines.map(line => labelInk.measureText(line).width)) / 2;
+  const info = { lines, half };
+  labelSizes.set(name, info);
+  return info;
+}
 function paintKnowledgeNode(item) {
   let view = networkNodes.get(item.key);
   if (!view) {
     const group = netSvg("g", { class: "net-node", "data-node": item.key });
     const title = netSvg("title"), mark = netSvg("circle", { class: "net-mark" });
-    const kind = netSvg("text", { class: "net-kind" }), label = netSvg("text", { class: "net-label" });
+    const label = netSvg("text", { class: "net-label" });
     const icon = netSvg("foreignObject", { x: -7.5, y: -7.5, width: 15, height: 15, class: "net-logo" });
-    group.append(title, mark, icon, kind, label);
+    group.append(title, mark, icon, label);
+    if (item.type === "Whitelist certificate") {
+      group.append(netSvg("path", { d: "m-3 0 2 2 4-4", fill: "none", stroke: "var(--core)", "stroke-width": 1.3, "aria-hidden": "true" }));
+    }
     el("net-nodes").append(group);
-    view = { group, kind, label, icon, mark, title };
+    view = { group, label, icon, mark, title };
     networkNodes.set(item.key,view);
   }
   const radius = roleRadius[item.type];
@@ -2175,35 +2216,148 @@ function paintKnowledgeNode(item) {
   view.group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
   view.group.dataset.type = item.type;
   view.mark.setAttribute("r", radius);
-  view.kind.textContent = item.type === "Environment" ? "" : item.type;
-  view.kind.setAttribute("y", -radius-6);
-  view.label.setAttribute("y", radius+14);
-  view.label.textContent = item.label;
-  const half = view.label.getComputedTextLength()/2+3;
-  view.label.setAttribute("x", Math.max(half-item.x, Math.min(320-half-item.x,0)));
+  view.label.setAttribute("y", radius + 15);
+  view.label.replaceChildren(...graphLabelInfo(item.label).lines.map((line, i) => {
+    const span = netSvg("tspan", { x: 0, dy: i ? 13 : 0 });
+    span.textContent = line;
+    return span;
+  }));
   view.title.textContent = [item.type, item.label, item.detail].filter(Boolean).join(" · ");
+  view.group.setAttribute("aria-label", view.title.textContent);
   if (view.icon.dataset.logo !== item.logo) {
     view.icon.replaceChildren(...(item.logo ? [makeMcpLogo(item.logo)] : []));
     view.icon.dataset.logo = item.logo;
   }
 }
-function relationCurve(link, a, b) {
-  const {type} = link;
-  if (a.y === b.y) {
-    const bend = type === "IS_REUSED_BY" ? -23 : type === "PRECEDES_IN_TASK" ? 22 : 0;
-    const dx = Math.sign(b.x - a.x);
-    return [[a.x+12*dx,a.y],[a.x+56*dx,a.y+bend],[b.x-56*dx,b.y+bend],[b.x-12*dx,b.y]];
+function curvePoint(p, q, r, s, t) {
+  const u = 1 - t;
+  return [0, 1].map(i => u*u*u*p[i] + 3*u*u*t*q[i] + 3*u*t*t*r[i] + t*t*t*s[i]);
+}
+function insetPoint(from, toward, distance) {
+  const dx = toward[0] - from[0], dy = toward[1] - from[1];
+  const t = distance / Math.hypot(dx, dy);
+  return [from[0] + dx*t, from[1] + dy*t];
+}
+function pointBounds(points) {
+  return [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])),
+    Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1]))];
+}
+// A crowded spoke can bend around labels. Use a short path around their padded corners
+// when a single cubic cannot pass through the available space.
+function clearSegment(a, b, obstacles) {
+  return !obstacles.some(([left, top, right, bottom]) => {
+    let enter = 0, leave = 1;
+    for (const [i, low, high] of [[0,left,right],[1,top,bottom]]) {
+      const delta = b[i] - a[i];
+      if (delta === 0) {
+        if (a[i] <= low || a[i] >= high) return false;
+      } else {
+        const p = (low - a[i]) / delta, q = (high - a[i]) / delta;
+        enter = Math.max(enter, Math.min(p,q));
+        leave = Math.min(leave, Math.max(p,q));
+      }
+    }
+    return enter < leave;
+  });
+}
+function routeAroundLabels(a, b, obstacles) {
+  const vertices = [a, b];
+  for (const [l,t,r,d] of obstacles) {
+    vertices.push([l-5,t-5],[r+5,t-5],[r+5,d+5],[l-5,d+5]);
   }
-  if (type === "HAS_ACTION_PATTERN" || type === "HAS_SAFETY_CONDITION") {
-    const side = type === "HAS_ACTION_PATTERN" ? (a.x < 160 ? 1 : 319) : (b.x < 160 ? 21 : 299);
-    const sign = side < a.x ? -1 : 1;
-    return [[a.x+sign*10,a.y+2],[side,a.y+31],[side,b.y-29],[b.x+(side<b.x?-1:1)*(roleRadius[b.type]+3),b.y-2]];
+  const remaining = new Set(vertices.keys()), costs = vertices.map(() => Infinity), parents = [];
+  costs[0] = 0;
+  while (remaining.size) {
+    const i = [...remaining].reduce((best, n) => costs[n] < costs[best] ? n : best);
+    remaining.delete(i);
+    if (i === 1 || !Number.isFinite(costs[i])) break;
+    for (const j of remaining) {
+      const distance = costs[i] + Math.hypot(vertices[j][0]-vertices[i][0], vertices[j][1]-vertices[i][1]);
+      if (distance < costs[j] && clearSegment(vertices[i], vertices[j], obstacles)) {
+        costs[j] = distance;
+        parents[j] = i;
+      }
+    }
   }
-  const dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy);
-  const u=[dx/len,dy/len], ra=roleRadius[a.type]+2, rb=roleRadius[b.type]+3;
-  const start=[a.x+u[0]*ra,a.y+u[1]*ra], end=[b.x-u[0]*rb,b.y-u[1]*rb];
-  const mid=(start[1]+end[1])/2;
-  return [start,[start[0],mid],[end[0],mid],end];
+  const path = [b];
+  for (let i = parents[1]; i !== undefined; i = parents[i]) path.unshift(vertices[i]);
+  return path.length > 1 ? path : [a, b];
+}
+function relationRoute(link, page, shapes) {
+  const a = page.nodes.get(link.from), b = page.nodes.get(link.to);
+  const src = [a.x, a.y], dst = [b.x, b.y];
+  const dx = b.x-a.x, dy = b.y-a.y, length = Math.hypot(dx,dy);
+  const normal = [-dy/length, dx/length];
+  const obstacles = [];
+  for (const [key, shape] of shapes) {
+    obstacles.push(shape.label);
+    if (key !== link.from && key !== link.to) obstacles.push(shape.mark);
+  }
+  const base = link.type === "IS_REUSED_BY" ? -29 : link.type === "PRECEDES_IN_TASK" ? 29 : 10;
+  const bends = [base, -base, 0, 32, -32, 55, -55, 85, -85];
+  for (const [f,g] of [...bends.map(v => [v,v]), ...bends.flatMap(v => [[v,-v],[0,v],[v,0]])]) {
+    const control = (t, v) => [a.x+dx*t+normal[0]*v, a.y+dy*t+normal[1]*v];
+    const c1 = control(.32,f), c2 = control(.68,g);
+    const start = insetPoint(src,c1,roleRadius[a.type]+2), end = insetPoint(dst,c2,roleRadius[b.type]+3);
+    const points = Array.from({length: 49}, (_,i) => curvePoint(start,c1,c2,end,i/48));
+    if (points.some(([x,y]) => obstacles.some(([l,t,r,d]) => x>l && x<r && y>t && y<d))) continue;
+    return {d: "M"+start+" C"+c1+" "+c2+" "+end, bounds: pointBounds(points)};
+  }
+  const points = routeAroundLabels(src, dst, obstacles);
+  points[0] = insetPoint(src, points[1], roleRadius[a.type]+2);
+  points[points.length-1] = insetPoint(dst, points.at(-2), roleRadius[b.type]+3);
+  let d = "M"+points[0];
+  for (let i=1; i<points.length-1; i++) {
+    const p = points[i], prev = points[i-1], next = points[i+1];
+    const radius = Math.min(5, Math.hypot(prev[0]-p[0],prev[1]-p[1])/2, Math.hypot(next[0]-p[0],next[1]-p[1])/2);
+    d += " L"+insetPoint(p,prev,radius)+" Q"+p+" "+insetPoint(p,next,radius);
+  }
+  return {d: d+" L"+points.at(-1), bounds: pointBounds(points)};
+}
+function buildGraphViews(moments) {
+  return moments.at(-1).pages.map((page, index) => {
+    const shapes = new Map(), routes = new Map(), shots = [];
+    // Reserve space for every name a node takes on this page, including later revisions.
+    for (const moment of moments) {
+      if (!moment.pages[index]) continue;
+      for (const [key, node] of moment.pages[index].nodes) {
+        const {x,y} = node, radius = roleRadius[node.type], size = graphLabelInfo(node.label);
+        const prior = shapes.get(key), half = Math.max(size.half+4, prior ? prior.label[2]-x : 0);
+        const bottom = Math.max(y+radius+21+(size.lines.length-1)*13, prior?.label[3] ?? -Infinity);
+        shapes.set(key, {mark: [x-radius-3,y-radius-3,x+radius+3,y+radius+3], label: [x-half,y+radius+1,x+half,bottom]});
+      }
+    }
+    for (const [key, link] of page.links) routes.set(key, relationRoute(link, page, shapes));
+    let previousPage;
+    for (const {at, pages} of moments) {
+      const model = pages[index];
+      if (!model?.nodes.size || model === previousPage) continue;
+      previousPage = model;
+      const bounds = [];
+      for (const key of model.nodes.keys()) bounds.push(shapes.get(key).label, shapes.get(key).mark);
+      for (const key of model.links.keys()) bounds.push(routes.get(key).bounds);
+      const [l,t,r,b] = pointBounds(bounds.flatMap(box => [[box[0],box[1]],[box[2],box[3]]]));
+      const prev = shots.at(-1)?.box;
+      if (prev && l>=prev[0]+6 && t>=prev[1]+6 && r<=prev[0]+prev[2]-6 && b<=prev[1]+prev[3]-6) continue;
+      const w = Math.max(225,r-l+30,prev?.[2] ?? 0), h = Math.max(235,b-t+30,prev?.[3] ?? 0);
+      shots.push({at, box: [(l+r-w)/2,(t+b-h)/2,w,h]});
+    }
+    return {routes, shots};
+  });
+}
+function frameKnowledgeGraph() {
+  const shots = knowledgeViews[displayedKnowledgePage].shots;
+  if (!shots.length) return;
+  const next = shots.findIndex(shot => shot.at > playhead);
+  const current = next === -1 ? shots.at(-1) : shots[Math.max(0, next-1)];
+  let box = current.box;
+  if (next > 0 && !reduceMotion.matches) {
+    const target = shots[next], duration = Math.min(1250, target.at-current.at);
+    const t = Math.max(0, 1-(target.at-playhead)/duration);
+    if (t > 0) box = box.map((v,i) => v+(target.box[i]-v)*t*t*(3-2*t));
+  }
+  const map = el("network-map"), value = box.map(v => v.toFixed(2)).join(" ");
+  if (map.getAttribute("viewBox") !== value) map.setAttribute("viewBox",value);
 }
 function showNetworkNote(link) {
   if (!currentKnowledge) return;
@@ -2262,10 +2416,18 @@ function paintKnowledgeLink(key, link, nodes) {
   const a=nodes.get(link.from), b=nodes.get(link.to);
   view.drawAt = link.drawAt;
   view.path.dataset.state = link.state;
-  const geometry = [a.x, a.y, b.x, b.y, a.label, b.label].join("|");
+  const route = knowledgeViews[displayedKnowledgePage].routes.get(key).d;
+  const geometry = [route, a.label, b.label].join("|");
   if (view.geometry === geometry) return;
   view.geometry = geometry;
-  view.curve = relationCurve(link,a,b);
+  view.route = route;
+  view.path.setAttribute("d", view.route);
+  const length = view.path.getTotalLength();
+  const intervals = Math.ceil(length / 4);
+  view.samples = Array.from({ length: intervals + 1 }, (_, i) => {
+    const p = view.path.getPointAtLength(length * i / intervals);
+    return [Number(p.x.toFixed(2)), Number(p.y.toFixed(2))];
+  });
   view.progress = null;
   const description = a.label+" → "+b.label+" · "+link.type;
   view.title.textContent=description;
@@ -2300,23 +2462,33 @@ function updateKnowledgePage() {
   set("network-description", [model.event, model.detail, ...[...model.links.values()].map(link =>
     model.nodes.get(link.from).label + " " + link.type + " " + model.nodes.get(link.to).label)].join(". "));
 }
+function graphRevealProgress(start, length) {
+  if (reduceMotion.matches) return 1;
+  const t = Math.max(0, Math.min(1, (playhead - start) / length));
+  return t * t * (3 - 2 * t);
+}
 function renderNetwork() {
   updateKnowledgePage();
+  frameKnowledgeGraph();
+  for (const view of networkNodes.values()) {
+    const opacity = graphRevealProgress(view.item.fadeAt, nodeFadeTime);
+    if (view.opacity !== opacity) {
+      view.group.setAttribute("opacity", opacity);
+      view.opacity = opacity;
+    }
+  }
   for (const view of networkEdges.values()) {
-    const progress = reduceMotion.matches ? 1 : Math.max(0, Math.min(1, (playhead - view.drawAt) / linkDrawTime));
+    const progress = graphRevealProgress(view.drawAt, linkDrawTime);
     if (view.progress === progress) continue;
     view.progress = progress;
-    const [start, c1, c2, end] = view.curve;
-    let d = "M" + start;
-    if (progress === 1) {
-      d += " C" + c1 + " " + c2 + " " + end;
-    } else if (progress > 0) {
-      // Split the cubic at the playhead so dashed and solid relations both grow along the actual curve.
-      const t = progress * progress * (3 - 2 * progress);
-      const mix = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-      const first = mix(start, c1), middle = mix(c1, c2), last = mix(c2, end);
-      const second = mix(first, middle);
-      d += " C" + first + " " + second + " " + mix(second, mix(middle, last));
+    let d = view.route;
+    if (progress < 1) {
+      // Trim by distance so dash patterns and the hit target follow the visible line.
+      const points = view.samples, position = progress * (points.length - 1);
+      const i = Math.floor(position), t = position - i;
+      const [x, y] = points[i], [nextX, nextY] = points[i + 1];
+      d = "M" + points.slice(0, i + 1).join(" ");
+      if (t > 0) d += " " + (x + t * (nextX - x)) + "," + (y + t * (nextY - y));
     }
     view.path.setAttribute("d", d);
     view.hit.setAttribute("d", d);
@@ -2458,6 +2630,7 @@ function playScene(id) {
   pinnedKnowledgePage = null;
   inspectedEdge = null;
   knowledgeMoments = buildKnowledgeTimeline();
+  knowledgeViews = buildGraphViews(knowledgeMoments);
   sceneProgress.max = duration;
   showFrame(0);
   paintScene();
