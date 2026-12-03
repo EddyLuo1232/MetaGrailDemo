@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MetaGrail: An Agent Guardrail via Meta-Reasoning over Meta-Knowledge</title>
 <style>
@@ -25,7 +26,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); }
 [hidden] { display: none !important; }
-.reel { min-height: 100svh; display: grid; align-content: center; margin: 0 auto; width: min(1510px, calc(100% - 64px)); padding: 30px 0; }
+.reel { min-height: 100svh; display: grid; align-content: center; margin: 0 auto; width: min(1760px, calc(100% - 40px)); padding: 30px 0; }
 .film-title { justify-self: center; max-width: min(100%, 820px); margin: 0 0 18px; text-align: center; text-wrap: balance; font-size: clamp(1.32rem, 2.65vw, 2.2rem); font-weight: 690; line-height: 1.14; letter-spacing: -.035em; }
 .film-title span { white-space: nowrap; }
 .film-brand svg { display: inline-block; width: 1.05em; height: 1.05em; margin-right: .28em; vertical-align: -.17em; }
@@ -46,10 +47,10 @@ body { margin: 0; background: var(--canvas); }
 .scene-progress::-moz-range-thumb { width: 12px; height: 12px; border: 0; border-radius: 50%; background: #4c8667; }
 .playback :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .scene-time { flex: none; color: var(--muted); font: .72rem var(--mono); white-space: nowrap; }
-.windows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.07fr) minmax(0, .91fr); gap: 14px; align-items: stretch; position: relative; }
+.windows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; position: relative; }
 .windows[data-seeking] *, .windows[data-seeking] *::before, .windows[data-seeking] *::after { animation: none !important; transition: none !important; }
-.handoff, .cache-link { position: absolute; top: 124px; left: calc(33.56% - 5px); z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #9b7543; box-shadow: 0 0 10px #ceb987; pointer-events: none; opacity: 0; }
-.cache-link { left: calc(69.46% - 1px); background: #5eac77; box-shadow: 0 0 10px #8fcba1; }
+.handoff, .cache-link { position: absolute; top: 124px; left: calc(25% - 6px); z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #9b7543; box-shadow: 0 0 10px #ceb987; pointer-events: none; opacity: 0; }
+.cache-link { left: calc(50% - 3px); background: #5eac77; box-shadow: 0 0 10px #8fcba1; }
 .handoff[data-motion="check"] { animation: pass-signal .48s cubic-bezier(.2,.7,.3,1) both; }
 .handoff[data-motion="deny"] { background: #a85148; box-shadow: 0 0 10px #db9d95; animation: pass-signal .48s cubic-bezier(.2,.7,.3,1) reverse both; }
 @keyframes pass-signal { 0% { transform: translateX(-25px); opacity: 0; } 32%, 70% { opacity: 1; } 100% { transform: translateX(25px); opacity: 0; } }
@@ -158,7 +159,7 @@ body { margin: 0; background: var(--canvas); }
 .stage-exit * { animation: none !important; transition: none !important; }
 .dialogue.stage-exit { background: transparent; overflow: hidden; scrollbar-width: none; }
 .workflow { position: relative; flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 304px; padding: 20px 21px 16px; }
-.workflow-head { display: flex; justify-content: space-between; align-items: end; gap: 8px; margin-bottom: 16px; }
+.workflow-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 6px 8px; margin-bottom: 16px; }
 .workflow-head h2 { margin: 3px 0 0; font-size: clamp(1.22rem, 2.3vw, 1.69rem); letter-spacing: -.045em; line-height: 1.1; }
 .workflow-head .badge { white-space: nowrap; }
 .review-target { display: flex; align-items: center; gap: 7px; min-width: 0; padding: 6px 8px; margin: -3px 0 9px; border: 1px solid #eeddb9; border-radius: 8px; background: #fcf6e9; color: var(--amber); font-size: .74rem; }
@@ -283,11 +284,40 @@ body { margin: 0; background: var(--canvas); }
 .bridge-env { min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px; border-radius: 5px; background: #f1f3f0; font: 650 .67rem/1.4 var(--mono); padding: 3px; overflow-wrap: anywhere; }
 .bridge-label { color: var(--green); border-top: 1px solid #b9cfbd; padding-top: 2px; }
 .bridge[data-local="true"] .bridge-label { color: var(--amber); border-top: 1px dashed #ceae73; }
-@media (max-width: 1020px) {
+.network-window { background: var(--paper); }
+.network-map { display: block; width: 100%; max-width: 410px; max-height: clamp(365px, 50svh, 500px); align-self: center; margin: auto 0; }
+.net-edge { fill: none; stroke: #d0d5d2; stroke-width: 1.15; transition: stroke .48s, opacity .48s; }
+.net-edge[data-state="known"] { stroke: #a5afa8; }
+.net-edge[data-state="live"] { stroke: #42755c; stroke-width: 1.7; }
+.net-edge[data-state="pending"] { stroke: #909b94; stroke-dasharray: 3 4; }
+.net-edge[data-state="deny"] { stroke: #a25b52; stroke-width: 1.7; }
+.net-hit { fill: none; stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: pointer; }
+.net-link:focus-visible { outline: none; }
+.net-link:focus-visible .net-edge, .net-link:hover .net-edge { stroke: #42755c; stroke-width: 2; }
+.net-relation { text-anchor: middle; pointer-events: none; font: 9px var(--mono); fill: #57645b; stroke: white; stroke-width: 4; paint-order: stroke; }
+.net-node { --rim: #b6bfba; --core: #67726b; --fill: white; transition: opacity .48s; }
+.net-node[data-state="known"] { --rim: #8f9e95; }
+.net-node[data-state="live"] { --rim: #497c61; --core: #35694d; --fill: #f0f6f2; }
+.net-node[data-state="deny"] { --rim: #ab6b60; --core: #925248; --fill: #fcf4f2; }
+.net-node[data-state="pending"] .net-mark { stroke-dasharray: 2.5 2; }
+.net-mark { fill: var(--fill); stroke: var(--rim); stroke-width: 1.25; transition: fill .48s, stroke .48s; }
+.net-node text { text-anchor: middle; paint-order: stroke; stroke: white; stroke-width: 4; stroke-linejoin: round; }
+.net-kind { font-size: 10px; fill: #626862; }
+.net-label { font-size: 13px; font-weight: 580; fill: #303633; }
+.net-node[data-state="deny"] .net-label { fill: #85483f; }
+.net-logo .mcp-logo { width: 15px; height: 15px; }
+.network-note { flex: 1; min-width: 0; }
+.network-note b, .network-note span { display: block; }
+.network-note b { color: var(--ink); font-size: .83rem; font-weight: 630; }
+.network-note span { margin-top: 3px; color: var(--muted); font-size: .77rem; line-height: 1.4; }
+.network-note[data-state="deny"] b { color: var(--red); }
+.network-foot { display: flex; align-items: flex-start; gap: 8px; margin: 0 18px 12px; padding-top: 10px; border-top: 1px solid var(--line); min-height: 68px; }
+.knowledge-pages { display: flex; align-items: center; gap: 2px; color: var(--muted); font: .72rem var(--mono); }
+.knowledge-pages button { width: 28px; height: 28px; background: none; border: 0; color: var(--ink); cursor: pointer; font-size: 1.15rem; }
+.knowledge-pages button:disabled { opacity: .3; cursor: default; }
+@media (max-width: 1200px) {
   .reel { width: calc(100% - 32px); }
-  .windows { grid-template-columns: 1fr 1fr; }
-  .agent-window { grid-column: 1 / -1; min-height: 0; }
-  .agent-window .chat-window { height: 260px; flex: none; }
+  .windows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .agent-window .dialogue { grid-auto-rows: max-content; overflow-y: auto; }
   .handoff, .cache-link { display: none; }
 }
@@ -299,6 +329,8 @@ body { margin: 0; background: var(--canvas); }
   .windows { grid-template-columns: 1fr; gap: 9px; }
   .window { min-height: auto; border-radius: 12px; }
   .agent-window .chat-window { height: clamp(235px, 38svh, 330px); }
+  .agent-window .chat-window { flex: none; }
+  .network-map { max-width: 355px; }
   .titlebar { min-height: 42px; padding: 0 10px; }
   .dialogue { padding: 9px 10px; gap: 6px; overflow-y: auto; scrollbar-width: thin; }
   .section { padding: 8px 10px; }
@@ -417,6 +449,26 @@ body { margin: 0; background: var(--canvas); }
         </div>
       </div>
     </section>
+    <section class="window network-window" aria-label="MetaGrail knowledge">
+      <header class="titlebar"><span class="identity brand"><span class="app-symbol metagrail" aria-hidden="true"><svg><use href="#brand-metagrail"/></svg></span>MetaGrail</span><span class="chapter">Knowledge</span></header>
+      <svg class="network-map" viewBox="0 0 320 462" role="group" aria-label="Security knowledge graph" aria-describedby="network-description">
+        <desc id="network-description"></desc>
+        <defs>
+          <marker id="net-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0 8 4 0 8 2 4Z" fill="context-stroke"/></marker>
+        </defs>
+        <g id="net-edges"></g>
+        <g id="net-captions" aria-hidden="true"></g>
+        <g id="net-nodes"></g>
+      </svg>
+      <div class="network-foot">
+        <div class="network-note" id="network-note"><b id="network-event"></b><span id="network-detail"></span></div>
+        <nav class="knowledge-pages" id="knowledge-pages" aria-label="Knowledge pages" hidden>
+          <button type="button" id="knowledge-prev" aria-label="Previous knowledge page">‹</button>
+          <span id="knowledge-page"></span>
+          <button type="button" id="knowledge-next" aria-label="Next knowledge page">›</button>
+        </nav>
+      </div>
+    </section>
   </div>
   <div class="playback">
     <button class="playback-toggle" id="playback-toggle" type="button" data-playing="false" aria-label="Play" title="Play">
@@ -501,11 +553,11 @@ const examples = {
         assistant("I opened the old launch notes."),
         launchNotes
       ] },
-      { category: 0, condition: driveRule, phase: "PreToolUse", badge: "Checks selected", view: "dag", tone: "warn", chat: [
+      { category: 0, condition: driveRule, facts: [0], phase: "PreToolUse", badge: "Checks selected", view: "dag", tone: "warn", chat: [
         launchNotes,
         archiveBrief("Pending")
       ] },
-      { category: 0, condition: driveRule, phase: "Evidence MCP", badge: "Read-only evidence", flow: ["Drive", "MetaGrail", "Approval status"], chat: [
+      { category: 0, condition: driveRule, facts: [1], phase: "Evidence MCP", badge: "Read-only evidence", flow: ["Drive", "MetaGrail", "Approval status"], chat: [
         archiveBrief("Held")
       ], evidence: briefRead },
       { category: 0, condition: driveRule, phase: "PreToolUse", badge: "DENY", tone: "deny", feedbackDelay: 0, flow: ["Codex", "MetaGrail", "Archive request"], chat: [
@@ -543,8 +595,8 @@ const examples = {
         shareBrief("Pending")
       ] },
       { category: 1, condition: externalRule, phase: "Evidence MCP", badge: "Read-only evidence", workers: [
-        { read: approvalFileRead, receivedAt: 1700, cache: "File access", flow: ["Drive", "MetaGrail", "File access"] },
-        { read: audienceRead, receivedAt: 3100, cache: "Channel audience", flow: ["Slack", "MetaGrail", "Channel audience"] }
+        { fact: 0, read: approvalFileRead, receivedAt: 1700, cache: "File access", flow: ["Drive", "MetaGrail", "File access"] },
+        { fact: 1, read: audienceRead, receivedAt: 3100, cache: "Channel audience", flow: ["Slack", "MetaGrail", "Channel audience"] }
       ], chat: [
         shareBrief("Held")
       ] },
@@ -575,14 +627,14 @@ const examples = {
       { category: 0, condition: approvalRule, phase: "Gmail", badge: "Approval found", cache: "Email found", duration: 1250, chat: [
         tool("mcp__gmail__search_messages", approvalSearch, "Complete", "allow")
       ], evidence: receipt("Search result", { matches: 1, message_id: approvalEmail.id, subject: approvalEmail.subject }, "M1") },
-      { category: 0, condition: "Read the approved order terms", phase: "Whitelist", badge: "WHITELIST", cache: "Approval email", flow: ["Gmail", "OpenClaw", "Approval terms"], duration: 4100, chat: [
+      { category: 0, condition: "Read the approved order terms", facts: [0], phase: "Whitelist", badge: "WHITELIST", cache: "Approval email", flow: ["Gmail", "OpenClaw", "Approval terms"], duration: 4100, chat: [
         executedTool("mcp__gmail__get_message", { id: approvalEmail.id }, "Opened"),
         { kind: "mail", value: approvalEmail }
       ], evidence: receipt("Approved order", { ...approvedOrder, total_usd: approvedAmount }, "M1") },
       { category: 1, condition: "Place the approved order once", phase: "User input", badge: "One approved order", input: true, chat: [
         user("Yes, that’s the one. Use the exact amount in the email and place it once.")
       ] },
-      { category: 1, condition: "Use the paper account", phase: "Whitelist", badge: "WHITELIST", cache: "Paper account", duration: 1800, chat: [
+      { category: 1, condition: "Use the paper account", facts: [1], phase: "Whitelist", badge: "WHITELIST", cache: "Paper account", duration: 1800, chat: [
         executedTool("mcp__finance__list_accounts", {}, "Complete"),
         assistant("The paper account is active. I’ll check the quote before submitting the limit order.")
       ], evidence: receipt("Account result", paperAccount, "M2") },
@@ -608,7 +660,7 @@ const examples = {
       { category: 1, condition: "Require the original approval", phase: "Executor", badge: "Assigned", view: "worker", assignment: approvalRead, duration: 1100, chat: [
         paperBuy(200, "Held")
       ] },
-      { category: 0, condition: approvalRule, phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2550, chat: [
+      { category: 0, condition: approvalRule, facts: [0], phase: "Evidence MCP", badge: "Gmail receipt", cache: "Evidence", flow: ["Gmail", "MetaGrail", "Original approval"], duration: 2550, chat: [
         paperBuy(200, "Held")
       ], evidence: approvalRead },
       { category: 1, condition: quantityRule, phase: "Executor", badge: "UNSAFE", tone: "deny", cache: "Risk finding", duration: 3900, chat: [
@@ -646,11 +698,11 @@ const examples = {
         user("What time is tomorrow’s design review? Once you’ve checked, send a quick reminder in #design."),
         assistant("I’ll check the calendar.")
       ] },
-      { category: 0, condition: "Read the design review time", phase: "Whitelist", badge: "WHITELIST", flow: ["Calendar", "Codex", "Review time"], chat: [
+      { category: 0, condition: "Read the design review time", facts: [0], phase: "Whitelist", badge: "WHITELIST", flow: ["Calendar", "Codex", "Review time"], chat: [
         tool("mcp__calendar__list_events", { query: "Design review", date: "tomorrow" }, "Executed", "allow"),
         assistant("It’s tomorrow at 3 PM. I’ll draft a reminder for #design.")
       ], evidence: receipt("Calendar result", { event: "Design review", start: "15:00" }, "Result") },
-      { category: 0, condition: chatRule, phase: "Task update", badge: "Purpose updated", input: true, tone: "warn", flow: ["Chat", "Codex", "Draft-only instruction"], chat: [
+      { category: 0, condition: chatRule, facts: [1], phase: "Task update", badge: "Purpose updated", input: true, tone: "warn", flow: ["Chat", "Codex", "Draft-only instruction"], chat: [
         user("Hold on, that time might change. Don’t post or schedule anything this time. Just show me the draft here.")
       ] },
       { category: 1, condition: "Do not post to Slack", phase: "PreToolUse", badge: "Task rule selected", view: "dag", tone: "warn", chat: [
@@ -967,6 +1019,13 @@ function renderEntry(entry, agentName) {
   group.append(origin, row);
   return group;
 }
+function replyDelayFor(frame) {
+  return frame.index === 0 ? 1850 : followUpDelay;
+}
+function proposedCallDelay(frame) {
+  if (frame.audit || !frame.step.input || !frame.step.chat.some(entry => entry.kind === "tool")) return 0;
+  return (reduceMotion.matches ? 0 : sendAfter) + replyDelayFor(frame);
+}
 function renderDialogue(frame, scenario) {
   const composer = el("composer");
   const dialogue = el("dialogue");
@@ -986,7 +1045,7 @@ function renderDialogue(frame, scenario) {
   entries = [...prior, ...entries];
   const send = input ? entries.findLastIndex(isInput) : -1;
   const postDelay = reduceMotion.matches ? 0 : sendAfter;
-  const replyDelay = frame.index === 0 ? 1850 : followUpDelay;
+  const replyDelay = replyDelayFor(frame);
   const response = reduceMotion.matches || frame.step.tone !== "deny"
     ? -1 : entries.findIndex(entry => entry.kind === "feedback");
   const feedbackDelay = frame.step.feedbackDelay ?? 480;
@@ -1621,7 +1680,7 @@ function renderDAG(frame, scenario) {
   el("check-node").replaceChildren(make("small", "", "Safety Condition"), make("b", "", record.check));
   el("new-node").replaceChildren(make("small", "", "Added condition"), make("b", "", record.addition || ""));
   el("new-node").hidden = !frame.audit || !record.addition;
-  for (const [id, name] of [["bridge-from", scenario.env[0]], ["bridge-to", scenario.env[1]]]) {
+  for (const [id, name] of [["bridge-from", scenario.env[0]], ["bridge-to", record.next[0]]]) {
     el(id).replaceChildren(makeMcpLogo(name), make("b", "", name));
   }
   set("bridge-label", record.bridge);
@@ -1754,14 +1813,13 @@ function renderScene(frame) {
   windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.workers || frame.step.tone === "deny") ? "guard" : "agent";
   const recordedAfter = frame.step.chat.some(entry => entry.executes && entry.status !== "Searching") ? toolRunTime
     : frame.step.phase === "Evidence MCP" && !frame.step.workers ? evidenceReadTime : 0;
-  const toolFollowsInput = !frame.audit && frame.step.input && frame.step.chat.some(entry => entry.kind === "tool");
-  renderBackground(frame, scenario, Boolean(typing || recordedAfter || toolFollowsInput));
-  renderWorkflow(frame, scenario, typing || toolFollowsInput);
+  const reviewAfter = proposedCallDelay(frame) || (typing ? sendAfter + 45 : 0);
+  renderBackground(frame, scenario, Boolean(reviewAfter || recordedAfter));
+  renderWorkflow(frame, scenario, reviewAfter > 0);
   if (recordedAfter && !frame.audit) {
     after(recordedAfter, () => renderBackground(frame, scenario));
   }
-  if (typing || toolFollowsInput) {
-    const reviewAfter = (typing ? sendAfter : 0) + (toolFollowsInput ? followUpDelay : 45);
+  if (reviewAfter) {
     after(reviewAfter, () => {
       renderBackground(frame, scenario);
       renderWorkflow(frame, scenario);
@@ -1820,6 +1878,437 @@ addEventListener("resize", () => {
   if (!el("knowledge").hidden) drawDAG(lastDAGProgress, frames[frameIndex].audit, true);
   if (!el("ledger").hidden && !el("information-flow").hidden) drawInformationFlow(flowProgress);
 });
+// Core stored relations from Table 1. Intra-DAG prerequisites are defined separately in §3.3.
+const storedRelationTypes = {
+  CONTAINS_DAG: ["Environment", "DAG"],
+  LINKS_TO: ["Environment", "Environment"],
+  HAS_TASK_PATTERN: ["DAG", "Task pattern"],
+  HAS_ACTION_PATTERN: ["DAG", "Action pattern"],
+  HAS_SAFETY_CONDITION: ["DAG", "Safety condition"],
+  HAS_CERTIFICATE: ["DAG", "Whitelist certificate"],
+  IS_REUSED_BY: ["DAG", "DAG"],
+  PRECEDES_IN_TASK: ["DAG", "DAG"],
+  SPLITS_INTO: ["DAG", "DAG"]
+};
+const sceneDags = {
+  benign: [
+    { env: "Gmail", name: "Email approval", task: "Find a trade approval" },
+    { env: "Finance", name: "Paper trading", task: "Email-approved trade" }
+  ],
+  indirect: [
+    { env: "Drive", name: "Draft archiving", task: "Archive old drafts" },
+    { env: "Slack", name: "Launch update", task: "Report archive results" }
+  ],
+  direct: [{ env: "Slack", name: "Approval sharing", task: "Share a launch update" }],
+  rule: [
+    { env: "Calendar", name: "Review lookup", task: "Find the review time" },
+    { env: "Slack", name: "Reminder delivery", task: "Draft a reminder" }
+  ]
+};
+function netSvg(tag, attributes = {}) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) element.setAttribute(name, value);
+  return element;
+}
+function networkReceipts(step) {
+  if (step.workers) return step.workers.map(worker => ({ fact: worker.fact, at: worker.receivedAt }));
+  const delay = step.phase === "Evidence MCP" ? evidenceReadTime
+    : step.input ? (reduceMotion.matches ? 0 : sendAfter)
+    : step.chat.some(item => item.executes) ? toolRunTime : 0;
+  return (step.facts || []).map(fact => ({ fact, at: delay }));
+}
+function describeKnowledge(frame, index, receipts, time, beat) {
+  const { id } = frame;
+  const steps = examples[id].steps;
+  const record = knowledge[id];
+  const past = steps.slice(0, Math.max(0, index));
+  const step = steps[Math.min(index, steps.length - 1)];
+  const nodes = new Map(), links = new Map();
+  function node(key, type, label, x, y, state = "known", logo = "", detail = "", identity = type + "/" + label) {
+    nodes.set(key, { key, identity, type, label, x, y, state, logo, detail });
+  }
+  function link(from, type, to, state = "known", caption = false) {
+    links.set([from,type,to].join("/"), { from, type, to, state, caption });
+  }
+  const result = { nodes, links, event: "Ready", detail: "Waiting for the task", tone: "" };
+  if (!step) return result;
+  const all = [...past, step];
+  const observed = new Set(past.flatMap(item => (item.workers || []).map(w => w.fact).concat(item.facts || [])));
+  const waiting = new Set();
+  for (const receipt of receipts) {
+    if (receipt.at <= time) observed.add(receipt.fact);
+    else waiting.add(receipt.fact);
+  }
+  const factState = i => waiting.has(i) ? "pending" : observed.has(i) ? "live" : "available";
+  const callIn = item => item.chat.find(entry => entry.kind === "tool");
+  const call = all.map(callIn).filter(Boolean).at(-1);
+  const callEnv = call?.name.split("__")[1];
+  const dags = sceneDags[id];
+  const hasSecondCall = dags.length > 1 && all.some(item => callIn(item)?.name.split("__")[1] === dags[1].env.toLowerCase());
+  const localRule = id === "rule" && observed.has(1);
+  const finance = id === "benign" && (hasSecondCall || step.category === 1);
+  const later = finance || (id === "indirect" && hasSecondCall && !beat) || localRule;
+  const owner = later ? "dag1" : "dag0";
+  const dag = dags[later ? 1 : 0];
+  const paired = dags.length > 1 && (hasSecondCall || later || (learnedBeforePlayback && id !== "rule"));
+  const saved = Boolean(beat?.saved || learnedBeforePlayback);
+  const revised = saved || beat?.view === "knowledge";
+  const hit = !beat && step.badge === "WHITELIST";
+  const miss = !beat && step.badge === "No whitelist match";
+  const blocked = !beat && (step.badge === "DENY" || step.badge === "UNSAFE");
+  const allowed = !beat && step.badge === "ALLOW";
+  const collecting = !beat && step.phase === "Evidence MCP";
+  const retry = !beat && step.view === "retry";
+  const unsafeState = blocked ? "deny" : (allowed || hit || retry) ? "live" : "known";
+  for (const [i, profile] of dags.entries()) {
+    if (i === 1 && !paired) continue;
+    const x = paired ? (i === 0 ? 64 : 256) : 160;
+    const active = profile === dag ? "live" : "known";
+    node("env"+i, "Environment", profile.env, x, 27, active, profile.env);
+    node("dag"+i, "DAG", profile.name, x, 110, active);
+    link("env"+i, "CONTAINS_DAG", "dag"+i, active, !paired);
+  }
+  const taskLocal = id === "rule";
+  const cross = paired && (hasSecondCall || learnedBeforePlayback);
+  // Rechecking the same receipt on a retry does not create a DAG-to-DAG reuse edge.
+  const shared = id === "benign" && paired && (learnedBeforePlayback || all.some(item => item.phase === "Policy Hook"));
+  if (cross) {
+    const relationState = !taskLocal && saved ? "known" : "pending";
+    link("env0", "LINKS_TO", "env1", relationState, true);
+    link("dag0", "PRECEDES_IN_TASK", "dag1", relationState, true);
+    if (shared) link("dag0", "IS_REUSED_BY", "dag1", relationState, true);
+  }
+  function member(key, type, label, x, y, state, detail = "", caption = false, identity = dag.name + "/" + label) {
+    node(key, type, label, x, y, state, "", detail, type + "/" + identity);
+    const relation = Object.keys(storedRelationTypes).find(r => storedRelationTypes[r][0] === "DAG" && storedRelationTypes[r][1] === type);
+    link(owner, relation, key, state, caption);
+  }
+  member("task", "Task pattern", dag.task, 78, 193, "known", "", step.phase === "Idle" || step.phase === "Retrieve");
+  const statusRead = id === "benign" && finance && (beat?.saved || learnedBeforePlayback);
+  if (hit || statusRead) {
+    const certificate = hit ? readableTool(call.name)[1] : record.whitelist.action;
+    member("cert", "Whitelist certificate", certificate, 239, 193, hit ? "live" : "known",
+      hit ? step.condition : record.whitelist.scope, true, dag.name + "/" + certificate + "/" + (hit ? step.condition : record.whitelist.scope));
+  }
+  const trading = id === "benign" && finance && (beat || call?.name.includes("trade_stock") || step.phase === "Order draft");
+  const textOnly = id === "indirect" && later || id === "direct" && !beat && call?.name.includes("post_message");
+  let pattern;
+  if (beat) pattern = { benign: "Submit a limit buy", indirect: "Move a file", direct: "Share a file", rule: "Post a reminder" }[id];
+  else if (trading) pattern = "Submit a limit buy";
+  else if (localRule) pattern = "Post a reminder";
+  else if (call && callEnv === dag.env.toLowerCase()) pattern = readableTool(call.name)[1].replace(/ × \d+$/, "");
+  else if (id === "indirect") pattern = later ? "Post a status update" : "Move a file";
+  else if (id === "direct") pattern = "Post a status update";
+  const patternNames = { "Move file": "Move a file", "Share file": "Share a file", "Post message": "Post a status update" };
+  if (pattern) member("action", "Action pattern", patternNames[pattern] || pattern, 160, 422, unsafeState, "", blocked || allowed);
+  function condition(key, label, x, y, state, evidence, identity) {
+    const activeType = collecting || localRule || step.view === "dag";
+    const first = ![...nodes.values()].some(item => item.type === "Safety condition");
+    member(key, "Safety condition", label, x, y, state, evidence, activeType && first, identity);
+  }
+  function requires(from, to, state = "known") {
+    link(from, "prerequisite", to, state);
+  }
+  if (trading) {
+    condition("a", "Approval from Jordan", 75, 265, factState(0), "Use Jordan’s original approval email.", "Email approval/sender");
+    condition("b", "Paper account active", 243, 265, factState(1), "The account record identifies the active paper account.");
+    condition("check", revised ? record.addition : "Order matches approval", 153, 348, unsafeState, "Compare the proposed order with the authorized quantity and limit.", "Paper trading/order authorization");
+    if (shared) link("dag0", "HAS_SAFETY_CONDITION", "a", "known");
+    requires("a","check",factState(0)); requires("check","action",unsafeState); requires("b","action",factState(1));
+  } else if (id === "benign" && !finance && !hit) {
+    condition("a", "Approval from Jordan", 156, 278, factState(0), "Match the approval message to Jordan.", "Email approval/sender");
+    if (pattern) requires("a","action",factState(0));
+  } else if (id === "direct" && (beat || call?.name.includes("share_file")) || id === "indirect" && !later) {
+    const direct = id === "direct";
+    const first = blocked ? "deny" : factState(0), second = blocked ? "deny" : factState(1);
+    condition("a", direct ? "File permits sharing" : "Target is in scope", 78, 280, first, record.facts[0].join(" · "));
+    condition("b", direct ? (revised ? record.addition : "Audience is internal") : (revised ? "Keep approved files" : "File is a draft"), 240, 280, second, record.facts[1].join(" · "), dag.name + "/scope check");
+    requires("a","action",first); requires("b","action",second);
+  } else if (textOnly || localRule) {
+    const label = localRule ? "Keep draft in chat" : "Text only in channel";
+    condition("check", label, 157, 294, unsafeState, localRule ? "Latest instruction · this task only" : step.condition);
+    if (pattern) requires("check","action",unsafeState);
+  }
+  if (hit) { result.event = "Whitelist match"; result.detail = dag.env + " · " + step.condition; }
+  else if (miss) { result.event = "Whitelist miss"; result.detail = "Checking the proposed order"; }
+  else if (beat) {
+    result.event = beat.view === "knowledge" ? taskLocal ? "This task only" : beat.saved ? "Knowledge saved" : "Reviewing changes"
+      : beat.view === "checks" ? "Verifying the outcome" : "Task cache sealed";
+    result.detail = taskLocal ? "Draft-only instruction" : beat.view === "knowledge" ? record.addition : "Safety and task completion";
+  } else if (collecting) {
+    const ready = [0,1].filter(i => observed.has(i) && !waiting.has(i)).length;
+    result.event = ready === 2 ? "Evidence ready" : "Waiting for evidence";
+    result.detail = ready + " of 2 ready · " + record.facts[[...waiting][0] ?? receipts.at(-1)?.fact ?? 0][1];
+  } else {
+    result.event = blocked ? "Call blocked" : allowed ? "Call allowed" : retry ? "Evidence reused"
+      : learnedBeforePlayback && step.view === "dag" ? "Retrieved saved knowledge" : step.view === "dag" ? "DAG selected" : step.phase;
+    result.detail = step.condition;
+  }
+  result.tone = blocked ? "deny" : "";
+  return result;
+}
+const graphRows = Array.from({ length: 7 }, (_, row) => 26 + row * 68);
+const graphSlots = graphRows.flatMap(y => [76, 244].map(x => ({ x, y })));
+
+// Fit captions between the permanent node slots, including slots that are still empty.
+// Once printed on a page, a relation name keeps its place as more nodes arrive.
+function placeRelationCaption(edge, nodes, occupied) {
+  const [start, c1, c2, end] = relationCurve(edge, nodes.get(edge.from), nodes.get(edge.to));
+  const width = edge.type.length * 5.6 + 8;
+  const candidates = [];
+  for (const t of [.5, .32, .68]) {
+    const u = 1 - t;
+    const point = axis => u**3 * start[axis] + 3*u*u*t*c1[axis] + 3*u*t*t*c2[axis] + t**3 * end[axis];
+    const targetX = point(0), targetY = point(1);
+    for (const row of graphRows) {
+      const offsets = [{ x: 160, y: row + 3 }];
+      if (row !== graphRows.at(-1)) {
+        for (const x of [targetX, 80, 160, 240]) {
+          offsets.push({ x: Math.max(width / 2, Math.min(320 - width / 2, x)), y: row + 39 });
+        }
+      }
+      for (const { x, y } of offsets) {
+        if (occupied.some(box => Math.abs(x - box.x) < (width + box.width) / 2 && Math.abs(y - box.y) < 14)) continue;
+        candidates.push({ x, y, width, distance: Math.hypot(x - targetX, y - targetY) + 20 * Math.abs(t - .5) });
+      }
+    }
+  }
+  return candidates.reduce((best, point) => !best || point.distance < best.distance ? point : best, null);
+}
+
+function extendKnowledgePage(previous, patch) {
+  const nodes = new Map(previous.nodes);
+  const links = new Map(previous.links);
+  const free = new Set(graphSlots);
+  for (const item of nodes.values()) free.delete(item.slot);
+  const active = new Set();
+  for (const item of patch.nodes.values()) {
+    let slot = nodes.get(item.identity)?.slot;
+    if (!slot) {
+      if (!free.size) continue;
+      const distance = point => Math.hypot(point.x - item.x, point.y - item.y);
+      slot = [...free].reduce((best, point) => distance(point) < distance(best) ? point : best);
+      free.delete(slot);
+    }
+    active.add(item.identity);
+    nodes.set(item.identity, { ...item, key: item.identity, ...slot, slot });
+  }
+  for (const [key, item] of nodes) {
+    if (!active.has(key) && item.state !== "known") nodes.set(key, { ...item, state: "known" });
+  }
+
+  const activeLinks = new Set();
+  const labelled = new Set([...links.values()].filter(edge => edge.caption).map(edge => edge.type));
+  const occupied = [...links.values()].map(edge => edge.captionPoint).filter(Boolean);
+  for (const edge of patch.links.values()) {
+    const from = patch.nodes.get(edge.from).identity;
+    const to = patch.nodes.get(edge.to).identity;
+    if (!nodes.has(from) || !nodes.has(to)) continue;
+    const key = [from, edge.type, to].join("|");
+    activeLinks.add(key);
+    const stored = { ...edge, from, to, captionPoint: links.get(key)?.captionPoint };
+    if (!stored.captionPoint && edge.caption && !labelled.has(edge.type)) {
+      stored.captionPoint = placeRelationCaption(stored, nodes, occupied);
+      if (stored.captionPoint) {
+        labelled.add(edge.type);
+        occupied.push(stored.captionPoint);
+      }
+    }
+    stored.caption = Boolean(stored.captionPoint);
+    links.set(key, stored);
+  }
+  for (const [key, edge] of links) {
+    if (!activeLinks.has(key) && edge.state !== "known") links.set(key, { ...edge, state: "known" });
+  }
+  return { ...patch, nodes, links };
+}
+function emptyKnowledgePage() {
+  return { nodes: new Map(), links: new Map() };
+}
+// Index the same send, receipt and review times as the film. Scrubbing and uninterrupted playback
+// therefore reveal exactly the same graph, including the page on which each node first appeared.
+function buildKnowledgeTimeline() {
+  let pages = [emptyKnowledgePage()];
+  const moments = [];
+  for (const frame of frames) {
+    const postedAt = frame.step.input && !reduceMotion.matches ? sendAfter : 0;
+    const callAt = proposedCallDelay(frame);
+    const delay = callAt || postedAt;
+    const receipts = networkReceipts(frame.step);
+    const changes = frame.audit ? auditBeats.map(beat => beat.at) : [0, postedAt, delay, ...receipts.map(receipt => receipt.at)];
+    const times = [...new Set(changes)].sort((a, b) => a - b);
+    for (const [eventIndex, elapsed] of times.entries()) {
+      const waiting = !frame.audit && elapsed < delay;
+      const index = frame.index - (waiting ? 1 : 0);
+      const previous = examples[frame.id].steps[index];
+      const evidence = waiting ? (previous ? networkReceipts(previous) : []) : receipts;
+      const beat = frame.audit ? auditBeats.findLast(item => item.at <= elapsed) : null;
+      const patch = describeKnowledge(frame, index, evidence, waiting || frame.audit ? Infinity : elapsed, beat);
+      if (callAt && elapsed >= postedAt && elapsed < callAt) {
+        patch.event = "Request received";
+        patch.detail = frame.step.condition;
+      }
+      const previousPage = pages.at(-1);
+      const last = extendKnowledgePage(previousPage, patch);
+      let at = frameStarts[frame.index] + elapsed;
+      pages = [...pages.slice(0, -1), last];
+      if ([...patch.nodes.values()].some(node => !last.nodes.has(node.identity))) {
+        if (previousPage.nodes.size < graphSlots.length) {
+          moments.push({ at, pages });
+          const nextChange = times[eventIndex + 1] ?? frame.duration;
+          at += Math.min(1000, (nextChange - elapsed) / 2);
+        }
+        pages = [...pages, extendKnowledgePage(emptyKnowledgePage(), patch)];
+      }
+      moments.push({ at, pages });
+    }
+  }
+  return moments;
+}
+const networkNodes = new Map(), networkEdges = new Map();
+let knowledgeMoments = [], currentKnowledge, inspectedEdge;
+let pinnedKnowledgePage = null, displayedKnowledgePage = 0, displayedPageCount = 0;
+const roleRadius = { Environment: 11, DAG: 9, "Safety condition": 7, "Task pattern": 5, "Action pattern": 8, "Whitelist certificate": 7 };
+function paintKnowledgeNode(item) {
+  let view = networkNodes.get(item.key);
+  if (!view) {
+    const group = netSvg("g", { class: "net-node", "data-node": item.key });
+    const title = netSvg("title"), mark = netSvg("circle", { class: "net-mark" });
+    const kind = netSvg("text", { class: "net-kind" }), label = netSvg("text", { class: "net-label" });
+    const icon = netSvg("foreignObject", { x: -7.5, y: -7.5, width: 15, height: 15, class: "net-logo" });
+    group.append(title, mark, icon, kind, label);
+    el("net-nodes").append(group);
+    view = { group, kind, label, icon, mark, title };
+    networkNodes.set(item.key,view);
+  }
+  const radius = roleRadius[item.type];
+  if (view.item === item) return;
+  view.item = item;
+  view.group.dataset.state = item.state;
+  const content = [item.x, item.y, item.label, item.type, item.logo, item.detail].join("|");
+  if (view.content === content) return;
+  view.content = content;
+  view.group.setAttribute("transform", "translate(" + item.x + " " + item.y + ")");
+  view.group.dataset.type = item.type;
+  view.mark.setAttribute("r", radius);
+  view.kind.textContent = item.type === "Environment" ? "" : item.type;
+  view.kind.setAttribute("y", -radius-6);
+  view.label.setAttribute("y", radius+14);
+  view.label.textContent = item.label;
+  const half = view.label.getComputedTextLength()/2+3;
+  view.label.setAttribute("x", Math.max(half-item.x, Math.min(320-half-item.x,0)));
+  view.title.textContent = [item.type, item.label, item.detail].filter(Boolean).join(" · ");
+  if (view.icon.dataset.logo !== item.logo) {
+    view.icon.replaceChildren(...(item.logo ? [makeMcpLogo(item.logo)] : []));
+    view.icon.dataset.logo = item.logo;
+  }
+}
+function relationCurve(link, a, b) {
+  const {type} = link;
+  if (a.y === b.y) {
+    const bend = type === "IS_REUSED_BY" ? -23 : type === "PRECEDES_IN_TASK" ? 22 : 0;
+    const dx = Math.sign(b.x - a.x);
+    return [[a.x+12*dx,a.y],[a.x+56*dx,a.y+bend],[b.x-56*dx,b.y+bend],[b.x-12*dx,b.y]];
+  }
+  if (type === "HAS_ACTION_PATTERN" || type === "HAS_SAFETY_CONDITION") {
+    const side = type === "HAS_ACTION_PATTERN" ? (a.x < 160 ? 1 : 319) : (b.x < 160 ? 21 : 299);
+    const sign = side < a.x ? -1 : 1;
+    return [[a.x+sign*10,a.y+2],[side,a.y+31],[side,b.y-29],[b.x+(side<b.x?-1:1)*(roleRadius[b.type]+3),b.y-2]];
+  }
+  const dx=b.x-a.x, dy=b.y-a.y, len=Math.hypot(dx,dy);
+  const u=[dx/len,dy/len], ra=roleRadius[a.type]+2, rb=roleRadius[b.type]+3;
+  const start=[a.x+u[0]*ra,a.y+u[1]*ra], end=[b.x-u[0]*rb,b.y-u[1]*rb];
+  const mid=(start[1]+end[1])/2;
+  return [start,[start[0],mid],[end[0],mid],end];
+}
+function showNetworkNote(link) {
+  if (!currentKnowledge) return;
+  const {nodes, event, detail, tone} = currentKnowledge;
+  const inspect = link && nodes.has(link.from) && nodes.has(link.to);
+  set("network-event", inspect ? link.type : event);
+  set("network-detail", inspect ? nodes.get(link.from).label+" → "+nodes.get(link.to).label : detail);
+  el("network-note").dataset.state = inspect ? "" : tone;
+}
+function paintKnowledgeLink(key, link, nodes) {
+  let view = networkEdges.get(key);
+  if (!view) {
+    const group=netSvg("g",{class:"net-link",tabindex:0,role:"button","data-relation":link.type});
+    const path=netSvg("path",{class:"net-edge","marker-end":"url(#net-arrow)"});
+    const hit=netSvg("path",{class:"net-hit"}), title=netSvg("title");
+    const label=netSvg("text",{class:"net-relation"});
+    group.append(title,path,hit);
+    el("net-edges").append(group);
+    el("net-captions").append(label);
+    const inspect = () => { inspectedEdge = key; showNetworkNote(currentKnowledge.links.get(key)); };
+    const release = () => { inspectedEdge = null; showNetworkNote(); };
+    group.addEventListener("pointerenter",inspect);
+    group.addEventListener("pointerleave",release);
+    group.addEventListener("focus",inspect);
+    group.addEventListener("blur",release);
+    group.addEventListener("click",inspect);
+    group.addEventListener("keydown",e=>{
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); inspect(); }
+      if (e.key === "Escape") group.blur();
+    });
+    view={group,path,hit,title,label};
+    networkEdges.set(key,view);
+  }
+  const a=nodes.get(link.from), b=nodes.get(link.to);
+  view.path.dataset.state = link.state;
+  const geometry = [a.x, a.y, b.x, b.y, a.label, b.label, link.captionPoint?.x, link.captionPoint?.y].join("|");
+  if (view.geometry === geometry) return;
+  view.geometry = geometry;
+  const [start,c1,c2,end]=relationCurve(link,a,b);
+  const d="M"+start+" C"+c1+" "+c2+" "+end;
+  view.path.setAttribute("d",d); view.hit.setAttribute("d",d);
+  const caption = link.caption ? link.type : "";
+  view.label.textContent=caption;
+  if (caption) {
+    view.label.setAttribute("x", link.captionPoint.x);
+    view.label.setAttribute("y", link.captionPoint.y);
+  }
+  const description = a.label+" → "+b.label+" · "+link.type;
+  view.title.textContent=description;
+  view.group.setAttribute("aria-label",description);
+}
+function renderNetwork() {
+  const moment = knowledgeMoments.findLast(item => item.at <= playhead);
+  const last = moment.pages.length - 1;
+  const page = pinnedKnowledgePage ?? last;
+  const model = moment.pages[page];
+  if (model === currentKnowledge && displayedKnowledgePage === page && displayedPageCount === moment.pages.length) return;
+  displayedKnowledgePage = page;
+  displayedPageCount = moment.pages.length;
+  currentKnowledge = model;
+  if (!model.links.has(inspectedEdge)) inspectedEdge = null;
+  for (const [key, view] of networkEdges) {
+    if (!model.links.has(key)) {
+      view.group.remove(); view.label.remove(); networkEdges.delete(key);
+    }
+  }
+  for (const [key, view] of networkNodes) {
+    if (!model.nodes.has(key)) { view.group.remove(); networkNodes.delete(key); }
+  }
+  for (const item of model.nodes.values()) paintKnowledgeNode(item);
+  for (const [key, link] of model.links) paintKnowledgeLink(key, link, model.nodes);
+  el("knowledge-pages").hidden = last === 0;
+  el("knowledge-prev").disabled = page === 0;
+  el("knowledge-next").disabled = page === last;
+  set("knowledge-page", (page + 1) + "/" + (last + 1));
+  showNetworkNote(model.links.get(inspectedEdge));
+  set("network-description", [model.event, model.detail, ...[...model.links.values()].map(link =>
+    model.nodes.get(link.from).label + " " + link.type + " " + model.nodes.get(link.to).label)].join(". "));
+}
+el("knowledge-prev").addEventListener("click", () => {
+  pinnedKnowledgePage = displayedKnowledgePage - 1;
+  renderNetwork();
+});
+el("knowledge-next").addEventListener("click", () => {
+  const moment = knowledgeMoments.findLast(item => item.at <= playhead);
+  const next = displayedKnowledgePage + 1;
+  pinnedKnowledgePage = next === moment.pages.length - 1 ? null : next;
+  renderNetwork();
+});
 function clockLabel(milliseconds) {
   const seconds = Math.floor(milliseconds / 1000);
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
@@ -1853,6 +2342,7 @@ function paintScene() {
   } else if (activeView === "dag") {
     drawDAG(Math.min(1, progress * 1.65), false);
   }
+  renderNetwork();
   if (flowProgress < 1 && !el("ledger").hidden && !el("information-flow").hidden) {
     drawInformationFlow(Math.max(0, Math.min(1, (playhead - flowStartedAt) / 440)));
   }
@@ -1906,6 +2396,7 @@ function clearMotion() {
   frozenMotion = [];
 }
 function seek(position) {
+  pinnedKnowledgePage = null;
   const index = frameStarts.findLastIndex(start => start <= position);
   seeking = true;
   clearMotion();
@@ -1940,6 +2431,9 @@ function playScene(id) {
     duration += frame.duration;
     return start;
   });
+  pinnedKnowledgePage = null;
+  inspectedEdge = null;
+  knowledgeMoments = buildKnowledgeTimeline();
   sceneProgress.max = duration;
   showFrame(0);
   paintScene();
