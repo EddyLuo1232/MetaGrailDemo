@@ -435,7 +435,7 @@ body { margin: 0; background: var(--canvas); }
     & .guard-content[data-mode="worker"] .front { display: none; }
   }
   @container foreground-panel (max-width: 245px) and (max-height: 310px) {
-    & .guard-content:has(.parallel-worker) .front, & .parallel-worker .worker-heading { display: none; }
+    & .guard-content[data-mode="worker"]:has(.parallel-worker) .front, & .parallel-worker .worker-heading { display: none; }
   }
   @container foreground-panel (max-height: 175px) {
     & .parallel-worker .worker-heading { display: none; }
