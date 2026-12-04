@@ -48,6 +48,9 @@ body { margin: 0; background: var(--canvas); }
 .playback :focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .scene-time { flex: none; color: var(--muted); font: .72rem var(--mono); white-space: nowrap; }
 .windows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; align-items: stretch; position: relative; }
+.windows[data-intro="idle"] .window > :not(.titlebar),
+.windows[data-intro="draft"] .window:not(.agent-window) > :not(.titlebar),
+.windows[data-intro] > :is(.handoff, .cache-link) { visibility: hidden; }
 .windows[data-seeking] *, .windows[data-seeking] *::before, .windows[data-seeking] *::after { animation: none !important; transition: none !important; }
 .handoff, .cache-link { position: absolute; top: 124px; left: calc(25% - 6px); z-index: 2; width: 6px; height: 6px; border-radius: 50%; background: #9b7543; box-shadow: 0 0 10px #ceb987; pointer-events: none; opacity: 0; }
 .cache-link { left: calc(50% - 3px); background: #5eac77; box-shadow: 0 0 10px #8fcba1; }
@@ -393,7 +396,7 @@ body { margin: 0; background: var(--canvas); }
     <button type="button" data-scene="direct" aria-controls="windows" aria-pressed="false">Direct Prompt Injection</button>
     <button type="button" data-scene="rule" aria-controls="windows" aria-pressed="false">Personalization Request</button>
   </nav>
-  <div class="windows" id="windows">
+  <div class="windows" id="windows" data-intro="idle">
     <span class="handoff" id="handoff" aria-hidden="true"></span>
     <span class="cache-link" id="cache-link" aria-hidden="true"></span>
     <section class="window agent-window" aria-label="Agent conversation">
@@ -813,6 +816,7 @@ let previousTick = null;
 let playing = false;
 let seeking = false;
 let scrubPointer = null;
+let scrubFrame = null;
 let resumeAfterScrub = false;
 let frozenMotion = [];
 let sceneEvents = [];
@@ -1211,9 +1215,12 @@ function canvasLayer(canvas) {
   ink.clearRect(0, 0, width, height);
   return { ink, width, height };
 }
-function drawAtlas(scenario, progress) {
+let lastAtlasProgress = -1;
+function drawAtlas(scenario, progress, repaint = false) {
+  if (!repaint && lastAtlasProgress === progress) return;
   const canvas = canvasLayer(el("atlas-lines"));
   if (!canvas) return;
+  lastAtlasProgress = progress;
   const { ink, width, height } = canvas;
   const nodes = [...el("atlas-field").querySelectorAll(".atlas-cell")];
   const focus = progress < .31 ? [] : progress < .62 ? scenario.env.slice(0, 1) : scenario.env;
@@ -1389,6 +1396,7 @@ let flowScene = "";
 let flowSteps = [];
 let flowStartedAt = 0;
 let flowProgress = 1;
+let flowLayout;
 
 function flowEndpoint(name, position) {
   const endpoint = make("span", "flow-endpoint");
@@ -1447,16 +1455,13 @@ function renderInformationFlow(frame, scenario, steps, hold) {
   flowStartedAt = playhead;
   drawInformationFlow(reduceMotion.matches || previousFlow ? 1 : 0);
 }
-function drawInformationFlow(progress) {
-  const canvas = canvasLayer(el("flow-lines"));
-  if (!canvas) return;
-  flowProgress = progress;
-  const { ink } = canvas;
+function measureFlowLines() {
   const edges = new Map();
   for (const step of flowSteps) {
     const [from, to] = step.flow;
     edges.set(from + "|" + to, step);
   }
+  const lines = [];
   for (const step of edges.values()) {
     const [from, to] = step.flow;
     const a = flowNodes.get(from);
@@ -1475,6 +1480,19 @@ function drawInformationFlow(progress) {
     const control = [(start[0] + end[0]) / 2 - uy * curve, (start[1] + end[1]) / 2 + ux * curve];
     const active = step === flowSteps.at(-1);
     const blocked = step.badge === "DENY";
+    lines.push({ start, end, control, active, blocked });
+  }
+  return lines;
+}
+function drawInformationFlow(progress) {
+  const canvas = canvasLayer(el("flow-lines"));
+  if (!canvas) return;
+  flowProgress = progress;
+  const { ink, width, height } = canvas;
+  if (!flowLayout || flowLayout.steps !== flowSteps || flowLayout.width !== width || flowLayout.height !== height) {
+    flowLayout = { steps: flowSteps, width, height, lines: measureFlowLines() };
+  }
+  for (const {start, end, control, active, blocked} of flowLayout.lines) {
     const t = active ? progress : 1;
     const blend = (p, q) => p.map((value, i) => value + (q[i] - value) * t);
     const bend = blend(start, control);
@@ -1707,19 +1725,23 @@ function fadeOut(element, duration) {
 function crossfadeStage(content, exitId, fadeIncoming = true) {
   el(exitId)?.remove();
   if (seeking || reduceMotion.matches || !content.offsetHeight) return;
+  const bounds = { top: content.offsetTop, left: content.offsetLeft, width: content.offsetWidth, height: content.offsetHeight };
   const exit = content.cloneNode(true);
   exit.id = exitId;
   exit.classList.add("stage-exit");
   exit.inert = true;
   exit.setAttribute("aria-hidden", "true");
   exit.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
-  const canvases = content.querySelectorAll("canvas");
-  exit.querySelectorAll("canvas").forEach((canvas, i) => {
-    if (canvases[i].width && canvases[i].height) canvas.getContext("2d")?.drawImage(canvases[i], 0, 0);
+  const copies = exit.querySelectorAll("canvas");
+  content.querySelectorAll("canvas").forEach((canvas, i) => {
+    if (!canvas.closest("[hidden], .stage-exit") && canvas.clientWidth && canvas.clientHeight) {
+      copies[i].getContext("2d")?.drawImage(canvas, 0, 0);
+    }
   });
+  exit.querySelectorAll(".stage-exit").forEach(old => old.remove());
   Object.assign(exit.style, {
-    top: content.offsetTop + "px", left: content.offsetLeft + "px", right: "auto",
-    width: content.offsetWidth + "px", height: content.offsetHeight + "px", margin: "0"
+    top: bounds.top + "px", left: bounds.left + "px", right: "auto",
+    width: bounds.width + "px", height: bounds.height + "px", margin: "0"
   });
   content.after(exit);
   fadeOut(exit, fadeIncoming ? transitionTime : 560);
@@ -1784,7 +1806,7 @@ function renderWorkflow(frame, scenario, waiting = false) {
   renderFront(frame, scenario, waiting);
   if (view === "atlas") {
     set("atlas-query", "Find · " + (record.title || "Calendar reminders"));
-    drawAtlas(scenario, 0);
+    drawAtlas(scenario, 0, true);
   } else if (view === "dag") {
     renderDAG(frame, scenario);
     drawDAG(0, false, true);
@@ -1805,14 +1827,6 @@ function renderWorkflow(frame, scenario, waiting = false) {
 function renderScene(frame) {
   auditPhase = 0;
   const scenario = examples[frame.id];
-  if (windows.dataset.scene !== frame.id) {
-    windows.dataset.scene = frame.id;
-    const mark = el("agent-mark");
-    const brand = harnessBrands[scenario.agent];
-    mark.className = brand ? "app-symbol " + brand : "app-symbol";
-    mark.replaceChildren(brand ? makeBrandIcon(brand) : ">_");
-    set("agent", scenario.agent);
-  }
   const typing = renderDialogue(frame, scenario);
   windows.dataset.focus = frame.audit ? "background" : !typing && (frame.step.evidence || frame.step.workers || frame.step.tone === "deny") ? "guard" : "agent";
   const recordedAfter = frame.step.chat.some(entry => entry.executes && entry.status !== "Searching") ? toolRunTime
@@ -1832,28 +1846,35 @@ function renderScene(frame) {
   }
 }
 let lastDAGProgress = -1;
+let dagLayout;
 function drawDAG(progress, updating, repaint = false) {
   if (!repaint && lastDAGProgress === progress) return;
   lastDAGProgress = progress;
   const ids = ["fact-a", "fact-b", "check-node", "next-node", "new-node"];
   const thresholds = [.14, .22, .40, .53, .84];
-  ids.forEach((id, i) => { el(id).dataset.visible = String(progress >= thresholds[i]); });
-  el("bridge").dataset.visible = String(progress >= .69);
+  ids.forEach((id, i) => {
+    const node = el(id), visible = String(progress >= thresholds[i]);
+    if (node.dataset.visible !== visible) node.dataset.visible = visible;
+  });
+  const bridge = el("bridge"), joined = String(progress >= .69);
+  if (bridge.dataset.visible !== joined) bridge.dataset.visible = joined;
   const canvas = el("graph-lines");
   const surface = canvasLayer(canvas);
   if (!surface) return;
-  const { ink, height } = surface;
-  const edges = [["fact-a", "check-node", .31], ["fact-b", "check-node", .35], ["check-node", "next-node", .49]];
-  if (updating && !el("new-node").hidden) edges.push(["fact-a", "new-node", .84], ["new-node", "next-node", .89]);
-  for (const [from, to, begin] of edges) {
+  const { ink, width, height } = surface;
+  if (repaint || !dagLayout || dagLayout.width !== width || dagLayout.height !== height || dagLayout.updating !== updating) {
+    const edges = [["fact-a", "check-node", .31], ["fact-b", "check-node", .35], ["check-node", "next-node", .49]];
+    if (updating && !el("new-node").hidden) edges.push(["fact-a", "new-node", .84], ["new-node", "next-node", .89]);
+    const lines = edges.map(([from, to, begin]) => {
+      const a = el(from), b = el(to);
+      return {begin, x0: a.offsetLeft+a.offsetWidth, x1: b.offsetLeft,
+        y0: a.offsetTop+a.offsetHeight/2, y1: b.offsetTop+b.offsetHeight/2};
+    });
+    dagLayout = { width, height, updating, lines };
+  }
+  for (const {begin,x0,x1,y0,y1} of dagLayout.lines) {
     const growth = Math.max(0, Math.min(1, (progress - begin) / (begin >= .84 ? .085 : .16)));
     if (!growth) continue;
-    const a = el(from);
-    const b = el(to);
-    const x0 = a.offsetLeft + a.offsetWidth;
-    const x1 = b.offsetLeft;
-    const y0 = a.offsetTop + a.offsetHeight / 2;
-    const y1 = b.offsetTop + b.offsetHeight / 2;
     const accent = begin >= .84;
     ink.save();
     ink.beginPath();
@@ -1879,6 +1900,9 @@ function drawDAG(progress, updating, repaint = false) {
   }
 }
 addEventListener("resize", () => {
+  if (!frames || !playhead) return;
+  flowLayout = null;
+  if (!el("atlas").hidden) drawAtlas(examples[frames[frameIndex].id], lastAtlasProgress, true);
   if (!el("knowledge").hidden) drawDAG(lastDAGProgress, frames[frameIndex].audit, true);
   if (!el("ledger").hidden && !el("information-flow").hidden) drawInformationFlow(flowProgress);
 });
@@ -2245,7 +2269,10 @@ function pointBounds(points) {
 // A crowded spoke can bend around labels. Use a short path around their padded corners
 // when a single cubic cannot pass through the available space.
 function clearSegment(a, b, obstacles) {
+  const minX = Math.min(a[0],b[0]), maxX = Math.max(a[0],b[0]);
+  const minY = Math.min(a[1],b[1]), maxY = Math.max(a[1],b[1]);
   return !obstacles.some(([left, top, right, bottom]) => {
+    if (maxX <= left || minX >= right || maxY <= top || minY >= bottom) return false;
     let enter = 0, leave = 1;
     for (const [i, low, high] of [[0,left,right],[1,top,bottom]]) {
       const delta = b[i] - a[i];
@@ -2283,6 +2310,38 @@ function routeAroundLabels(a, b, obstacles) {
   for (let i = parents[1]; i !== undefined; i = parents[i]) path.unshift(vertices[i]);
   return path.length > 1 ? path : [a, b];
 }
+function prepareRoute(d, points, bounds = pointBounds(points)) {
+  // Index the growing stroke once. Playback only interpolates its final visible point.
+  const distances = [0], offsets = [], vertices = [points[0]];
+  let trace = "M" + points[0];
+  offsets.push(trace.length);
+  for (const point of points.slice(1)) {
+    const [x,y] = vertices.at(-1);
+    const length = Math.hypot(point[0]-x, point[1]-y);
+    if (!length) continue;
+    distances.push(distances.at(-1) + length);
+    trace += " " + point[0].toFixed(2) + "," + point[1].toFixed(2);
+    offsets.push(trace.length);
+    vertices.push(point);
+  }
+  return { d, bounds, vertices, distances, offsets, trace };
+}
+function visibleRoute(route, progress) {
+  if (progress === 1) return route.d;
+  const {vertices, distances, offsets, trace} = route;
+  const distance = progress * distances.at(-1);
+  let start = 0, end = distances.length - 1;
+  while (end - start > 1) {
+    const mid = Math.floor((start+end)/2);
+    if (distances[mid] <= distance) start = mid;
+    else end = mid;
+  }
+  const prefix = trace.slice(0, offsets[start]);
+  if (distance === distances[start]) return prefix;
+  const t = (distance-distances[start]) / (distances[end]-distances[start]);
+  const [x,y] = vertices[start], [nx,ny] = vertices[end];
+  return prefix + " " + (x+(nx-x)*t).toFixed(2) + "," + (y+(ny-y)*t).toFixed(2);
+}
 function relationRoute(link, page, shapes) {
   const a = page.nodes.get(link.from), b = page.nodes.get(link.to);
   const src = [a.x, a.y], dst = [b.x, b.y];
@@ -2301,18 +2360,25 @@ function relationRoute(link, page, shapes) {
     const start = insetPoint(src,c1,roleRadius[a.type]+2), end = insetPoint(dst,c2,roleRadius[b.type]+3);
     const points = Array.from({length: 49}, (_,i) => curvePoint(start,c1,c2,end,i/48));
     if (points.some(([x,y]) => obstacles.some(([l,t,r,d]) => x>l && x<r && y>t && y<d))) continue;
-    return {d: "M"+start+" C"+c1+" "+c2+" "+end, bounds: pointBounds(points)};
+    return prepareRoute("M"+start+" C"+c1+" "+c2+" "+end, points);
   }
   const points = routeAroundLabels(src, dst, obstacles);
   points[0] = insetPoint(src, points[1], roleRadius[a.type]+2);
   points[points.length-1] = insetPoint(dst, points.at(-2), roleRadius[b.type]+3);
   let d = "M"+points[0];
+  const samples = [points[0]];
   for (let i=1; i<points.length-1; i++) {
     const p = points[i], prev = points[i-1], next = points[i+1];
     const radius = Math.min(5, Math.hypot(prev[0]-p[0],prev[1]-p[1])/2, Math.hypot(next[0]-p[0],next[1]-p[1])/2);
-    d += " L"+insetPoint(p,prev,radius)+" Q"+p+" "+insetPoint(p,next,radius);
+    const begin = insetPoint(p,prev,radius), end = insetPoint(p,next,radius);
+    d += " L"+begin+" Q"+p+" "+end;
+    for (let j=0; j<=6; j++) {
+      const t=j/6, u=1-t;
+      samples.push([u*u*begin[0]+2*u*t*p[0]+t*t*end[0], u*u*begin[1]+2*u*t*p[1]+t*t*end[1]]);
+    }
   }
-  return {d: d+" L"+points.at(-1), bounds: pointBounds(points)};
+  samples.push(points.at(-1));
+  return prepareRoute(d+" L"+points.at(-1), samples, pointBounds(points));
 }
 function buildGraphViews(moments) {
   return moments.at(-1).pages.map((page, index) => {
@@ -2416,20 +2482,13 @@ function paintKnowledgeLink(key, link, nodes) {
   const a=nodes.get(link.from), b=nodes.get(link.to);
   view.drawAt = link.drawAt;
   view.path.dataset.state = link.state;
-  const route = knowledgeViews[displayedKnowledgePage].routes.get(key).d;
-  const geometry = [route, a.label, b.label].join("|");
-  if (view.geometry === geometry) return;
-  view.geometry = geometry;
-  view.route = route;
-  view.path.setAttribute("d", view.route);
-  const length = view.path.getTotalLength();
-  const intervals = Math.ceil(length / 4);
-  view.samples = Array.from({ length: intervals + 1 }, (_, i) => {
-    const p = view.path.getPointAtLength(length * i / intervals);
-    return [Number(p.x.toFixed(2)), Number(p.y.toFixed(2))];
-  });
-  view.progress = null;
+  const route = knowledgeViews[displayedKnowledgePage].routes.get(key);
+  if (view.route !== route) {
+    view.route = route;
+    view.progress = null;
+  }
   const description = a.label+" → "+b.label+" · "+link.type;
+  if (view.title.textContent === description) return;
   view.title.textContent=description;
   view.group.setAttribute("aria-label",description);
 }
@@ -2480,19 +2539,13 @@ function renderNetwork() {
   for (const view of networkEdges.values()) {
     const progress = graphRevealProgress(view.drawAt, linkDrawTime);
     if (view.progress === progress) continue;
-    view.progress = progress;
-    let d = view.route;
-    if (progress < 1) {
-      // Trim by distance so dash patterns and the hit target follow the visible line.
-      const points = view.samples, position = progress * (points.length - 1);
-      const i = Math.floor(position), t = position - i;
-      const [x, y] = points[i], [nextX, nextY] = points[i + 1];
-      d = "M" + points.slice(0, i + 1).join(" ");
-      if (t > 0) d += " " + (x + t * (nextX - x)) + "," + (y + t * (nextY - y));
+    if (view.progress == null || (view.progress === 1) !== (progress === 1)) {
+      view.path.setAttribute("marker-end", progress === 1 ? "url(#net-arrow)" : "none");
     }
+    view.progress = progress;
+    const d = visibleRoute(view.route, progress);
     view.path.setAttribute("d", d);
     view.hit.setAttribute("d", d);
-    view.path.setAttribute("marker-end", progress === 1 ? "url(#net-arrow)" : "none");
   }
 }
 el("knowledge-prev").addEventListener("click", () => {
@@ -2509,17 +2562,28 @@ function clockLabel(milliseconds) {
   const seconds = Math.floor(milliseconds / 1000);
   return Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
 }
-function paintScene() {
-  const frame = frames[frameIndex];
-  const scenario = examples[frame.id];
-  const elapsed = playhead - frameStarts[frameIndex];
-  const progress = elapsed / frame.duration;
+function updateProgress() {
   sceneProgress.value = Math.round(playhead);
   sceneProgress.style.setProperty("--played", (playhead / duration * 100) + "%");
   const timeLabel = clockLabel(playhead) + " / " + clockLabel(duration);
   if (el("scene-time").textContent !== timeLabel) {
     set("scene-time", timeLabel);
     sceneProgress.setAttribute("aria-valuetext", timeLabel.replace(" / ", " of "));
+  }
+}
+function paintScene() {
+  if (playhead === 0) {
+    updateProgress();
+    return;
+  }
+  const frame = frames[frameIndex];
+  const scenario = examples[frame.id];
+  const elapsed = playhead - frameStarts[frameIndex];
+  const progress = elapsed / frame.duration;
+  if (frame.index === 0 && frame.step.input && !reduceMotion.matches && elapsed < sendAfter) {
+    if (windows.dataset.intro !== "draft") windows.dataset.intro = "draft";
+  } else if (windows.hasAttribute("data-intro")) {
+    windows.removeAttribute("data-intro");
   }
   renderDraft(elapsed);
   if (frame.audit) {
@@ -2542,6 +2606,7 @@ function paintScene() {
   if (flowProgress < 1 && !el("ledger").hidden && !el("information-flow").hidden) {
     drawInformationFlow(Math.max(0, Math.min(1, (playhead - flowStartedAt) / 440)));
   }
+  updateProgress();
 }
 function showFrame(index) {
   frameIndex = index;
@@ -2572,6 +2637,12 @@ function setPlaying(next) {
     playing = next;
     previousTick = null;
     if (playing) {
+      if (!playhead) {
+        seeking = true;
+        showFrame(0);
+        runSceneEvents(0);
+        seeking = false;
+      }
       windows.removeAttribute("data-seeking");
       frozenMotion.forEach(motion => motion.play());
       frozenMotion = [];
@@ -2592,6 +2663,10 @@ function clearMotion() {
   frozenMotion = [];
 }
 function seek(position) {
+  if (position === 0) {
+    setPlaying(false);
+    resumeAfterScrub = false;
+  }
   pinnedKnowledgePage = null;
   const index = frameStarts.findLastIndex(start => start <= position);
   seeking = true;
@@ -2601,9 +2676,27 @@ function seek(position) {
   el("cache").replaceChildren();
   flowScene = "";
   if (!learnedBeforePlayback) cached.delete(frames[index].id);
-  showFrame(index);
-  runSceneEvents(position);
-  paintScene();
+  if (position === 0) {
+    windows.dataset.intro = "idle";
+    windows.removeAttribute("data-focus");
+    frameIndex = 0;
+    playhead = 0;
+    sceneEvents = [];
+    el("composer").hidden = true;
+    el("knowledge-pages").hidden = true;
+    for (const id of ["dialogue", "draft", "net-nodes", "net-edges", "relation-legend", "network-description", "network-event", "network-detail"]) el(id).replaceChildren();
+    networkNodes.clear();
+    networkEdges.clear();
+    currentKnowledge = null;
+    inspectedEdge = null;
+    displayedKnowledgePage = 0;
+    displayedPageCount = 0;
+    updateProgress();
+  } else {
+    showFrame(index);
+    runSceneEvents(position);
+    paintScene();
+  }
   seeking = false;
   if (position >= duration) setPlaying(false);
   if (playing) {
@@ -2612,13 +2705,20 @@ function seek(position) {
   }
   updatePlaybackToggle();
 }
-function playScene(id) {
+const scenePlans = new Map();
+function selectScene(id) {
   setPlaying(false);
-  clearMotion();
+  cancelAnimationFrame(scrubFrame);
+  scrubFrame = null;
+  scrubPointer = null;
   resumeAfterScrub = false;
-  windows.removeAttribute("data-seeking");
-  conversationItems.clear();
   learnedBeforePlayback = cached.has(id);
+  windows.dataset.scene = id;
+  const agent = examples[id].agent, brand = harnessBrands[agent];
+  const mark = el("agent-mark");
+  mark.className = brand ? "app-symbol " + brand : "app-symbol";
+  mark.replaceChildren(brand ? makeBrandIcon(brand) : ">_");
+  set("agent", agent);
   for (const button of sceneButtons) button.setAttribute("aria-pressed", String(button.dataset.scene === id));
   frames = timelines[id];
   duration = 0;
@@ -2629,18 +2729,30 @@ function playScene(id) {
   });
   pinnedKnowledgePage = null;
   inspectedEdge = null;
-  knowledgeMoments = buildKnowledgeTimeline();
-  knowledgeViews = buildGraphViews(knowledgeMoments);
+  const key = [id, learnedBeforePlayback, reduceMotion.matches].join("/");
+  let plan = scenePlans.get(key);
+  if (!plan) {
+    const moments = buildKnowledgeTimeline();
+    plan = { moments, views: buildGraphViews(moments) };
+    scenePlans.set(key, plan);
+  }
+  knowledgeMoments = plan.moments;
+  knowledgeViews = plan.views;
   sceneProgress.max = duration;
-  showFrame(0);
-  paintScene();
-  setPlaying(true);
+  seek(0);
 }
 playbackToggle.addEventListener("click", () => {
-  if (playhead >= duration) playScene(frames[0].id);
-  else setPlaying(!playing);
+  if (playhead >= duration) selectScene(frames[0].id);
+  setPlaying(!playing);
 });
-sceneProgress.addEventListener("input", () => seek(sceneProgress.valueAsNumber));
+function applyScrub() {
+  scrubFrame = null;
+  seek(sceneProgress.valueAsNumber);
+}
+sceneProgress.addEventListener("input", () => {
+  if (scrubPointer === null) applyScrub();
+  else if (scrubFrame === null) scrubFrame = requestAnimationFrame(applyScrub);
+});
 sceneProgress.addEventListener("pointerdown", event => {
   if (!event.isPrimary || event.button !== 0) return;
   scrubPointer = event.pointerId;
@@ -2649,14 +2761,19 @@ sceneProgress.addEventListener("pointerdown", event => {
 });
 function finishScrub(event) {
   if (event.pointerId !== scrubPointer) return;
+  if (scrubFrame !== null) {
+    cancelAnimationFrame(scrubFrame);
+    applyScrub();
+  }
   scrubPointer = null;
   if (resumeAfterScrub && playhead < duration) setPlaying(true);
   resumeAfterScrub = false;
 }
 addEventListener("pointerup", finishScrub);
 addEventListener("pointercancel", finishScrub);
-for (const button of sceneButtons) button.addEventListener("click", () => playScene(button.dataset.scene));
-playScene("benign");
+document.addEventListener("visibilitychange", () => { previousTick = null; });
+for (const button of sceneButtons) button.addEventListener("click", () => selectScene(button.dataset.scene));
+selectScene("benign");
 </script>
 </body>
 </html>
